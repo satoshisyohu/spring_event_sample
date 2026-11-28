@@ -1,7 +1,6 @@
 package com.example.loan.notification;
 
 import com.example.loan.adapter.grpc.CustomerQuery;
-import com.example.loan.adapter.notification.NotificationSender;
 import com.example.loan.adapter.repository.ApplicationFormRepository;
 import com.example.loan.dto.Customer;
 import com.example.loan.dto.ApplicationFormResponseDto;

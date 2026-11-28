@@ -1,6 +1,5 @@
 package com.example.loan.notification;
 
-import com.example.loan.adapter.notification.NotificationSender;
 import com.example.loan.event.DomainEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

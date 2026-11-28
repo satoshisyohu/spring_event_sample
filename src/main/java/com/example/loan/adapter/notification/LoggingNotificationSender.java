@@ -1,6 +1,7 @@
 package com.example.loan.adapter.notification;
 
 import com.example.loan.notification.Notification;
+import com.example.loan.notification.NotificationSender;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
