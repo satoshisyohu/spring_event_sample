@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -39,6 +40,7 @@ func (s *Service) SendNotification(
 		TargetID:       req.GetTargetId(),
 		Variables:      req.GetVariables(),
 		OccurredAt:     req.GetOccurredAt().AsTime(),
+		SpanContext:    trace.SpanContextFromContext(ctx),
 	}
 	if err := s.queue.Enqueue(ctx, n); err != nil {
 		return nil, s.rejected(ctx, n, err)

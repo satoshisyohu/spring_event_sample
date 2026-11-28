@@ -35,6 +35,12 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	runtimeOnly 'com.h2database:h2'
 
+	// トレース ID の発行と引き継ぎ。エクスポーターは追加せず、ログの紐づけだけに使う
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'io.micrometer:micrometer-tracing-bridge-otel'
+	// コントローラーの開始と終了のログ
+	implementation 'org.springframework.boot:spring-boot-starter-aop'
+
 	implementation platform("io.grpc:grpc-bom:${grpcVersion}")
 	implementation 'io.grpc:grpc-protobuf'
 	implementation 'io.grpc:grpc-stub'

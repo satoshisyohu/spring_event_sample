@@ -24,6 +24,16 @@ spring:
         await-termination: true
         await-termination-period: 6s
 
+# Actuator はトレースの自動設定に使う。エンドポイントは公開しない
+management:
+  endpoints:
+    web:
+      exposure:
+        exclude: "*"
+      # エンドポイントの一覧 (/actuator) も公開しない
+      discovery:
+        enabled: false
+
 notification:
   # logging または grpc。grpc の設定は NotificationProperties を参照
   sender: logging

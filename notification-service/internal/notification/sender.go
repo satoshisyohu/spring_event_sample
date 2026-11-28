@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Notification は送付する通知の内容。
@@ -16,6 +18,13 @@ type Notification struct {
 	Variables map[string]string
 	// 発生日時
 	OccurredAt time.Time
+	// 受け付けたリクエストのトレース情報。送信は別の goroutine で行うため、通知と一緒に保持する
+	SpanContext trace.SpanContext
+}
+
+// traceContext は、受け付けた時のトレース情報を parent に設定する。
+func (n Notification) traceContext(parent context.Context) context.Context {
+	return trace.ContextWithSpanContext(parent, n.SpanContext)
 }
 
 // Sender は通知を送付する。実際の送付先を追加する場合は、このインターフェースを実装する。

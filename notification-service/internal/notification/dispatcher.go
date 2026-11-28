@@ -156,7 +156,7 @@ func (d *Dispatcher) finish(id int, n Notification, err error) {
 	d.mu.Unlock()
 
 	if err != nil && !aborted {
-		d.logger.Error("通知の送信に失敗しました",
+		d.logger.ErrorContext(n.traceContext(context.Background()), "通知の送信に失敗しました",
 			slog.String("notificationId", n.NotificationID),
 			slog.String("targetId", n.TargetID),
 			slog.String("error", err.Error()),
@@ -166,12 +166,12 @@ func (d *Dispatcher) finish(id int, n Notification, err error) {
 
 // send は1件を送信する。panic してもワーカーを止めないように、エラーに変換する。
 func (d *Dispatcher) send(n Notification) (err error) {
-	ctx, cancel := context.WithTimeout(d.ctx, d.cfg.SendTimeout)
+	ctx, cancel := context.WithTimeout(n.traceContext(d.ctx), d.cfg.SendTimeout)
 	defer cancel()
 
 	defer func() {
 		if r := recover(); r != nil {
-			d.logger.Error("通知の送信で panic が発生しました",
+			d.logger.ErrorContext(ctx, "通知の送信で panic が発生しました",
 				slog.Any("panic", r),
 				slog.String("stack", string(debug.Stack())),
 			)
@@ -205,7 +205,7 @@ func (d *Dispatcher) reportUnsent() int {
 	// 強制終了に備えて、件数を先に出力する
 	d.logger.Error("停止までに送りきれなかった通知があります", slog.Int("unsentCount", len(unsent)))
 	for _, u := range unsent {
-		d.logger.Error("通知を送りきれませんでした",
+		d.logger.ErrorContext(u.notification.traceContext(context.Background()), "通知を送りきれませんでした",
 			slog.String("notificationId", u.notification.NotificationID),
 			slog.String("targetId", u.notification.TargetID),
 			slog.String("state", u.state),

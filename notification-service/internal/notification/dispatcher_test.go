@@ -99,7 +99,7 @@ func TestDispatcherContinuesAfterFailure(t *testing.T) {
 			q := notification.NewMemoryQueue(10)
 			enqueue(t, q, 3)
 			cfg := notification.DispatcherConfig{Workers: 1, SendTimeout: tt.sendTimeout, AbortGrace: time.Second}
-			d := notification.NewDispatcher(q, sender, logging.New(&buf), cfg)
+			d := notification.NewDispatcher(q, sender, logging.New(&buf, ""), cfg)
 
 			d.Start()
 			unsent := shutdown(t, d, 5*time.Second)
@@ -143,7 +143,7 @@ func TestDispatcherSendContextHasDeadline(t *testing.T) {
 	})
 	q := notification.NewMemoryQueue(1)
 	enqueue(t, q, 1)
-	d := notification.NewDispatcher(q, sender, logging.New(&syncBuffer{}), testConfig)
+	d := notification.NewDispatcher(q, sender, logging.New(&syncBuffer{}, ""), testConfig)
 
 	d.Start()
 	shutdown(t, d, 5*time.Second)
@@ -201,7 +201,7 @@ func TestDispatcherShutdown(t *testing.T) {
 			q := notification.NewMemoryQueue(100)
 			cfg := testConfig
 			cfg.Workers = tt.workers
-			d := notification.NewDispatcher(q, tt.sender, logging.New(&buf), cfg)
+			d := notification.NewDispatcher(q, tt.sender, logging.New(&buf, ""), cfg)
 			d.Start()
 			enqueue(t, q, tt.items)
 			// ワーカーが送信を始めるのを待つ
@@ -274,7 +274,7 @@ func TestDispatcherNeverDropsAcceptedNotificationSilently(t *testing.T) {
 		})
 		q := notification.NewMemoryQueue(50)
 		cfg := notification.DispatcherConfig{Workers: 3, SendTimeout: time.Second, AbortGrace: time.Second}
-		d := notification.NewDispatcher(q, sender, logging.New(&buf), cfg)
+		d := notification.NewDispatcher(q, sender, logging.New(&buf, ""), cfg)
 		d.Start()
 
 		var producers sync.WaitGroup
@@ -344,7 +344,7 @@ func TestDispatcherQueueErrors(t *testing.T) {
 	enqueue(t, q, 1)
 	cfg := testConfig
 	cfg.Workers = 1
-	d := notification.NewDispatcher(q, sender, logging.New(&buf), cfg)
+	d := notification.NewDispatcher(q, sender, logging.New(&buf, ""), cfg)
 
 	d.Start()
 	select {

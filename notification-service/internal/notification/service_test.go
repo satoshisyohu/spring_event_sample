@@ -219,7 +219,7 @@ func TestSendNotificationDoesNotWaitForSend(t *testing.T) {
 	queue := notification.NewMemoryQueue(1)
 	cfg := testConfig
 	cfg.Workers = 1
-	d := notification.NewDispatcher(queue, sender, logging.New(&syncBuffer{}), cfg)
+	d := notification.NewDispatcher(queue, sender, logging.New(&syncBuffer{}, ""), cfg)
 	d.Start()
 	client := newClient(t, queue)
 
@@ -260,7 +260,7 @@ func TestSendNotificationDoesNotWaitForSend(t *testing.T) {
 
 func TestLogSender(t *testing.T) {
 	var buf syncBuffer
-	sender := notification.NewLogSender(logging.New(&buf))
+	sender := notification.NewLogSender(logging.New(&buf, ""))
 
 	err := sender.Send(context.Background(), notification.Notification{
 		NotificationID: "APPLICATION_REJECTED",

@@ -10,6 +10,8 @@ import io.grpc.Grpc;
 import io.grpc.InsecureChannelCredentials;
 import io.grpc.TlsChannelCredentials;
 import io.grpc.auth.MoreCallCredentials;
+import io.micrometer.core.instrument.binder.grpc.ObservationGrpcClientInterceptor;
+import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
@@ -34,7 +36,8 @@ public class GrpcNotificationConfig {
 
     @Bean(SENDER_BEAN_NAME)
     GrpcNotificationSender grpcNotificationSender(NotificationProperties properties,
-                                                  ObjectProvider<IdTokenProviderLoader> idTokenProviderLoader) {
+                                                  ObjectProvider<IdTokenProviderLoader> idTokenProviderLoader,
+                                                  ObjectProvider<ObservationRegistry> observationRegistry) {
         var grpc = properties.grpc();
         grpc.validate();
 
@@ -51,7 +54,11 @@ public class GrpcNotificationConfig {
         log.info("通知をgRPCで送信します target={}, plaintext={}, auth={}, deadline={}",
                 grpc.target(), grpc.plaintext(), grpc.auth(), grpc.deadline());
 
-        var channel = Grpc.newChannelBuilder(grpc.target(), credentials).build();
+        var channel = Grpc.newChannelBuilder(grpc.target(), credentials)
+                // 呼び出しのメタデータ (traceparent) で、トレース情報を引き継ぐ
+                .intercept(new ObservationGrpcClientInterceptor(
+                        observationRegistry.getIfAvailable(() -> ObservationRegistry.NOOP)))
+                .build();
         return new GrpcNotificationSender(channel, grpc.deadline());
     }
 

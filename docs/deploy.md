@@ -62,6 +62,10 @@ loan-api の環境変数は、ワークフローがデプロイのたびに**ま
 | `NOTIFICATION_GRPC_AUDIENCE` | `https://<notification-service のホスト>` |
 | `NOTIFICATION_GRPC_DEADLINE` | 任意。同じ名前のリポジトリ変数がある場合のみ設定 |
 | `SPRING_H2_CONSOLE_ENABLED` | `false` (H2 コンソールは必ず無効にする) |
+| `LOGGING_STRUCTURED_FORMAT_CONSOLE` | `com.example.loan.logging.CloudLoggingFormatter` (ログを JSON で出力する) |
+| `GOOGLE_CLOUD_PROJECT` | プロジェクト ID (ログをトレースに関連付ける) |
+
+notification-service には、`GOOGLE_CLOUD_PROJECT` だけを設定します。
 
 ### 権限
 
@@ -196,8 +200,9 @@ REGION=asia-northeast1
    loan-api のログ (`通知送信 ...` があれば送信に成功。失敗した場合はエラーのログが出ます):
 
    ```bash
-   gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="loan-api" AND textPayload:"通知"' \
-     --project "$PROJECT_ID" --freshness 1h --limit 20 --format 'value(timestamp, textPayload)'
+   gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="loan-api" AND jsonPayload.message:"通知"' \
+     --project "$PROJECT_ID" --freshness 1h --limit 20 \
+     --format 'value(timestamp, jsonPayload.traceId, jsonPayload.message)'
    ```
 
    notification-service のログ (`通知送信` と通知 ID があれば受信に成功):
@@ -205,10 +210,10 @@ REGION=asia-northeast1
    ```bash
    gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="notification-service" AND jsonPayload.message:"通知"' \
      --project "$PROJECT_ID" --freshness 1h --limit 20 \
-     --format 'value(timestamp, jsonPayload.message, jsonPayload.notificationId, jsonPayload.targetId)'
+     --format 'value(timestamp, jsonPayload.traceId, jsonPayload.message, jsonPayload.notificationId, jsonPayload.targetId)'
    ```
 
-   エラーの詳細 (例外のメッセージ) は、別の行に出力されます。上の絞り込みでは表示されないため、失敗した場合は `AND textPayload:"通知"` を外すか、コンソールのログ画面で前後の行を確認してください。
+   例外の詳細は、同じログの `jsonPayload.stack_trace` に出力されます。上の表示には含まれないため、失敗した場合はコンソールのログ画面で確認してください。
 
 4. トークンなしでは呼び出せないことを確認します。`403` が表示されれば、非公開です。
 
@@ -216,6 +221,36 @@ REGION=asia-northeast1
    URL="$(gcloud run services describe loan-api --project "$PROJECT_ID" --region "$REGION" --format 'value(status.url)')"
    curl -s -o /dev/null -w '%{http_code}\n' -X POST "$URL/applications"
    ```
+
+## トレース ID でログを追う
+
+1 回のリクエストの処理は、両方のサービスのログに同じトレース ID (`traceId`) を出力します。
+
+1. 上の手順 3 の結果などから、調べたい `traceId` を確認します。
+2. 次のコマンドで、両方のサービスのログを時刻順に表示します。
+
+```bash
+TRACE_ID=<traceId>
+gcloud logging read "resource.type=\"cloud_run_revision\" AND jsonPayload.traceId=\"$TRACE_ID\"" \
+  --project "$PROJECT_ID" --freshness 1h --order asc \
+  --format 'value(timestamp, resource.labels.service_name, jsonPayload.message)'
+```
+
+次の順の処理を追えます。非同期で処理するため、順番は前後することがあります。
+
+| サービス | `message` |
+|---|---|
+| loan-api | `コントローラーの処理を開始します` |
+| loan-api | `コントローラーの処理を終了します` (処理時間 `durationMs`) |
+| loan-api | `通知送信` (gRPC の呼び出しが成功) |
+| notification-service | `通知を受け付けました` |
+| notification-service | `通知送信` |
+
+- リクエストに `traceparent` ヘッダー (W3C Trace Context) があれば、そのトレース ID を引き継ぎます。なければ、新しい ID を発行します。
+- ログには `logging.googleapis.com/trace` も出力します。Cloud Logging が、ログをトレースに関連付けるための項目です。
+- **Cloud Trace にスパンは送信していません。** 処理の区間ごとの時間を画面で見ることはできません。
+- 起動時のログや、HTTP のリクエストと関係のないログには、トレース ID がないことがあります。
+- Cloud Run 上でのログの出力と関連付けは、デプロイ後に確認してください。
 
 ## loan-api を公開する場合 (任意)
 
@@ -281,6 +316,8 @@ JVM は `Dockerfile` で、ヒープの上限を 40%、GC を SerialGC にする
 | POST を 25,200 件 (一部は 80 並行) | すべて成功し、通知もすべて届いた。メモリの最大は 307MiB、OOM なし |
 | ヒープ全体を実メモリに割り当てた状態 (最悪の場合の想定) | 同じ負荷で最大 441MiB。設定を 70% にすると起動中に OOM Kill、50% では上限の 512MiB に到達した |
 | データを増やし続ける | 125,000 件以上を登録した時点で最大 388MiB、OOM なし。**ヒープを使い切った場合の動作は確認していない** |
+
+上の表は、トレースの機能を追加する前の結果です。追加後は、ヒープ全体を実メモリに割り当てた状態で 25,000 件の POST を Docker の内部ネットワークから送り、すべて成功して、メモリは約 438MiB でした (上限への到達と OOM はなし)。
 
 H2 のデータはヒープに増え続けます。ヒープが不足すると JVM を終了する設定のため、その場合はデータと未送信の通知が失われます。Cloud Run の起動時間は、上の値より長くなる可能性があります。依存関係や JVM の設定を変えた場合は、再び確認してください。
 
