@@ -9,6 +9,9 @@ import (
 	"net"
 	"time"
 
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
@@ -33,7 +36,12 @@ type Options struct {
 // New は service とヘルスチェックを登録した Server を返す。
 // TLS は Cloud Run が終端するため、平文 (h2c) で待ち受ける。
 func New(service notificationv1.NotificationServiceServer, logger *slog.Logger, opts Options) *Server {
-	grpcServer := grpc.NewServer()
+	// 呼び出し元の traceparent を引き継ぐ。ない場合は新しいトレース ID を発行する。
+	// ログの紐づけだけに使うため、エクスポーターは設定せず、スパンは送信しない
+	grpcServer := grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler(
+		otelgrpc.WithTracerProvider(sdktrace.NewTracerProvider()),
+		otelgrpc.WithPropagators(propagation.TraceContext{}),
+	)))
 	notificationv1.RegisterNotificationServiceServer(grpcServer, service)
 
 	// 空文字はサーバー全体の状態を表し、初期状態で SERVING になる

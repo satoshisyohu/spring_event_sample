@@ -71,7 +71,8 @@ func loadConfig(getenv func(string) string) (config, error) {
 }
 
 func main() {
-	logger := logging.New(os.Stdout)
+	// プロジェクト ID は、ログをトレースに関連付ける場合に使う。手元では指定しなくてよい
+	logger := logging.New(os.Stdout, os.Getenv("GOOGLE_CLOUD_PROJECT"))
 	if err := run(logger); err != nil {
 		logger.Error("サーバーが異常終了しました", slog.String("error", err.Error()))
 		os.Exit(1)
