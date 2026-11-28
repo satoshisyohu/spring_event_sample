@@ -4,6 +4,8 @@ SpringEvent を使った非同期通知のサンプルです。
 
 申し込みを登録するとイベントを発行し、トランザクションのコミット後に、リクエストとは別のスレッドで通知します。顧客情報の取得と通知の送信は仮実装です。
 
+通知は、ログに出力する (既定) か、Go の通知サービスに gRPC で送るかを選べます。Cloud Run には、GitHub Actions でデプロイします。手順は [docs/deploy.md](docs/deploy.md) を参照してください。
+
 ## 設計の考え方
 
 - **イベントは起きた事実を表す。** イベントは通知を知りません。更新後の Entity を持つだけで、通知 ID は持ちません。
@@ -38,9 +40,27 @@ sequenceDiagram
 
 レスポンスと通知は別のスレッドで処理するため、どちらが先に完了するかは決まっていません。
 
+gRPC で送る場合、通知サービスは通知をメモリのキューに追加してすぐに応答し、その後で非同期に送信します。
+
+```mermaid
+sequenceDiagram
+    participant N as NotificationSender (Java)
+    participant G as 通知サービス (Go)
+    participant Q as メモリのキュー
+    participant W as ワーカー
+
+    N->>G: SendNotification (gRPC)
+    G->>Q: キューに追加
+    G-->>N: 受け付けた
+    W->>Q: 取り出す
+    W->>W: 送信 (仮実装はログ出力)
+```
+
+gRPC の成功は、受け付けたことを表します。送信できたことは保証しません。
+
 ## 動かし方
 
-必要なもの: JDK 17
+必要なもの: JDK 17。通知サービスも動かす場合は Go 1.27 も必要です。
 
 ### 起動
 
@@ -75,6 +95,34 @@ curl -X POST http://localhost:8080/applications
 
 顧客情報は常に `ACTIVE` を返す仮実装です。手元で NG を試す場合は、`CustomerQuery` が返す値を `SUSPENDED` などに変更してください。
 
+### 通知サービスに gRPC で送る
+
+1 つ目のターミナルで、通知サービスを起動します。ポートは 8081 です。
+
+```bash
+cd notification-service
+make run
+```
+
+2 つ目のターミナルで、アプリケーションを起動します。手元では TLS を使わないため、`NOTIFICATION_GRPC_PLAINTEXT=true` が必要です。
+
+```bash
+NOTIFICATION_SENDER=grpc NOTIFICATION_GRPC_PLAINTEXT=true ./gradlew bootRun
+```
+
+申し込むと、通知サービスのログに「通知を受け付けました」と「通知送信」が出力されます。
+
+| 環境変数 | 既定値 | 内容 |
+|---|---|---|
+| `NOTIFICATION_SENDER` | `logging` | `logging` または `grpc` |
+| `NOTIFICATION_GRPC_TARGET` | `localhost:8081` | 接続先 (`host:port`) |
+| `NOTIFICATION_GRPC_PLAINTEXT` | `false` | TLS を使わない場合は `true` |
+| `NOTIFICATION_GRPC_AUTH` | `none` | `none` または `google-id-token` (Cloud Run のサービス間認証) |
+| `NOTIFICATION_GRPC_AUDIENCE` | なし | `google-id-token` の場合は必須。接続先の URL |
+| `NOTIFICATION_GRPC_DEADLINE` | `10s` | 1 回の呼び出しの期限 |
+
+接続仕様は [proto/notification/v1/notification.proto](proto/notification/v1/notification.proto) です。Java のコードはビルド時に生成します。Go の生成コードはリポジトリに含めているため、`.proto` を変更した場合は `notification-service` で `make generate` を実行してください (`protoc` が必要です)。
+
 ### データの確認
 
 DB は H2 のインメモリ DB です。アプリケーションを停止すると、データは消えます。
@@ -97,6 +145,13 @@ SELECT * FROM application_form;
 ./gradlew test
 ```
 
+通知サービスのテストは、次のコマンドで実行します。
+
+```bash
+cd notification-service
+go test ./...
+```
+
 非同期の通知について、次の点を確認しています。
 
 - 適格判定の結果に応じた通知を送る
@@ -117,9 +172,17 @@ SELECT * FROM application_form;
 | `domain.rule` / `config` | 適格判定。非同期処理の有効化 (`AsyncConfig`) も `config` にあります |
 | `event` | 起きた事実を表すイベント |
 | `notification` | 共通リスナー、通知ルール、通知内容、送信のインターフェース |
-| `adapter` | DB、顧客情報の取得 (仮実装)、通知の送信 (ログ出力) |
+| `adapter` | DB、顧客情報の取得 (仮実装)、通知の送信 (ログ出力または gRPC) |
 
-`adapter.grpc` は名前だけで、gRPC の通信はしていません。
+`adapter.grpc` は名前だけで、gRPC の通信はしていません。通知を gRPC で送るコードは `adapter.notification` にあります。
+
+そのほかのディレクトリは次のとおりです。
+
+| ディレクトリ | 内容 |
+|---|---|
+| `proto` | Java と Go で共有する接続仕様 |
+| `notification-service` | Go の通知サービス |
+| `deploy` / `.github/workflows` | GCP の初期設定と、テスト・デプロイの自動化 |
 
 ## 通知の追加
 
@@ -164,7 +227,9 @@ public class SampleNotificationPolicy implements NotificationPolicy<ApplicationF
 - **トランザクション外で発行したイベントは通知されません。** 例外も発生しません。
 - **通知は失われる可能性があります。** 再送の仕組みはありません。送信に失敗した場合はログを残すだけです。通知前にアプリケーションが停止した場合も、失われる可能性があります。確実に届ける必要がある場合は、Transactional Outbox などを検討してください。
 - **イベントの Entity は参照だけにしてください。** 値のコピーではなく、同じオブジェクトを別スレッドに渡します。発行後に変更すると、通知内容に影響する可能性があります。遅延読み込みの関連を追加した場合は、通知側で読み込みに失敗することがあります。
-- **スレッドプールは Spring Boot の標準設定です。** 本番で使う場合は、キューの上限や停止時の待機などを検討してください。
+- **スレッドプールは、停止時の待機以外は Spring Boot の標準設定です。** 停止時は非同期の通知の完了を最大 6 秒待ちます。キューに上限はないため、本番で使う場合は検討してください。
+- **通知サービスのキューはメモリ上にあります。** 上限は 100 件で、インスタンスごとに独立しています。送信に失敗した場合は再送しません。停止時は残りを送り、送りきれなかった通知はログに残します。異常終了や強制終了の場合は、ログに残らないまま失われます。
+- **通知サービスが受け付けられない場合も、再送しません。** キューが満杯 (`RESOURCE_EXHAUSTED`)、停止中 (`UNAVAILABLE`)、期限切れなどの場合、Java 側はログを残すだけです。
 - **分散トレーシングには対応していません。** リクエストと通知のスレッドを、トレース ID で紐づける設定はありません。
-- **クラウドの実行環境では、レスポンス後の処理に注意してください。** たとえば Cloud Run のリクエストベース課金では、レスポンスを返した後の CPU が制限されるため、非同期の通知が遅れたり失われたりする可能性があります。
+- **クラウドの実行環境では、レスポンス後の処理に注意してください。** たとえば Cloud Run のリクエストベース課金では、レスポンスを返した後の CPU が制限されるため、非同期の通知が遅れたり失われたりする可能性があります。このリポジトリのデプロイ設定では、両方のサービスに常時 CPU を割り当てます。料金への影響は [docs/deploy.md](docs/deploy.md) を参照してください。
 - 認証はないため、登録者と更新者は `system` で固定しています。
