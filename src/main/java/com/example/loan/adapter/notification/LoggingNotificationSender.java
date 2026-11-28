@@ -3,13 +3,15 @@ package com.example.loan.adapter.notification;
 import com.example.loan.notification.Notification;
 import com.example.loan.notification.NotificationSender;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * 仮実装: 通知内容をログに出力する
+ * 仮実装: 通知内容をログに出力する。notification.sender を指定しない場合に使う
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "notification.sender", havingValue = "logging", matchIfMissing = true)
 public class LoggingNotificationSender implements NotificationSender {
 
     @Override

@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package notification.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/satoshisyohu/spring_event_sample/notification-service/gen/notification/v1;notificationv1";
+option java_multiple_files = true;
+option java_package = "com.example.loan.adapter.notification.v1";
+
+// 通知を受け付けるサービス。本文は受け付け側が notification_id から決定する
+service NotificationService {
+  // 通知を受け付けて、送信の完了を待たずに応答する。送信は非同期に行う。
+  // 成功は受け付けたことを表し、送信できたことは保証しない。
+  // 受け付けられない場合はエラーを返す (キューが満杯の場合は RESOURCE_EXHAUSTED、停止中の場合は UNAVAILABLE)
+  rpc SendNotification(SendNotificationRequest) returns (SendNotificationResponse);
+}
+
+message SendNotificationRequest {
+  // 通知ID (必須)
+  string notification_id = 1;
+  // 通知対象のID (必須)
+  string target_id = 2;
+  // 通知ごとの可変文言
+  map<string, string> variables = 3;
+  // 発生日時 (必須)
+  google.protobuf.Timestamp occurred_at = 4;
+}
+
+message SendNotificationResponse {}
