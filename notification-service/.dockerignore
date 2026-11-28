@@ -1,0 +1,11 @@
+.tools/
+bin/
+Dockerfile
+.dockerignore
+.gitignore
+Makefile
+**/*_test.go
+**/*.test
+**/*.out
+**/.DS_Store
+**/.env*

@@ -2,6 +2,7 @@ plugins {
 	id 'java'
 	id 'org.springframework.boot' version '3.5.3'
 	id 'io.spring.dependency-management' version '1.1.7'
+	id 'com.google.protobuf' version '0.10.1'
 }
 
 group = 'com.example'
@@ -17,6 +18,13 @@ repositories {
 	mavenCentral()
 }
 
+ext {
+	grpcVersion = '1.86.0'
+	// protoc と protobuf-java は同じバージョンにする
+	protobufVersion = '4.36.2'
+	googleAuthVersion = '1.58.0'
+}
+
 dependencies {
 	compileOnly 'org.projectlombok:lombok'
 	annotationProcessor 'org.projectlombok:lombok'
@@ -26,6 +34,45 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	runtimeOnly 'com.h2database:h2'
+
+	implementation platform("io.grpc:grpc-bom:${grpcVersion}")
+	implementation 'io.grpc:grpc-protobuf'
+	implementation 'io.grpc:grpc-stub'
+	implementation 'io.grpc:grpc-auth'
+	runtimeOnly 'io.grpc:grpc-netty-shaded'
+	testImplementation 'io.grpc:grpc-inprocess'
+	implementation "com.google.protobuf:protobuf-java:${protobufVersion}"
+	implementation "com.google.auth:google-auth-library-oauth2-http:${googleAuthVersion}"
+}
+
+// .proto はリポジトリ直下の proto/ を Go のサービスと共有する
+sourceSets {
+	main {
+		proto {
+			srcDir 'proto'
+		}
+	}
+}
+
+protobuf {
+	protoc {
+		artifact = "com.google.protobuf:protoc:${protobufVersion}"
+	}
+	plugins {
+		grpc {
+			artifact = "io.grpc:protoc-gen-grpc-java:${grpcVersion}"
+		}
+	}
+	generateProtoTasks {
+		all().configureEach {
+			plugins {
+				// javax.annotation.Generated への依存を避ける
+				grpc {
+					option '@generated=omit'
+				}
+			}
+		}
+	}
 }
 
 tasks.named('test') {

@@ -1,0 +1,14 @@
+# loan-api のビルドに必要なものだけを送る (許可リスト方式)。
+# google-github-actions/auth が作る認証情報ファイル (gha-creds-*.json) や、
+# .git、.env などがイメージのビルドに混入しないようにする。
+*
+
+!gradlew
+!gradle/
+!settings.gradle
+!build.gradle
+!gradle.properties
+!proto/
+!src/
+
+**/.DS_Store

@@ -1,0 +1,18 @@
+[
+  {
+    "name": "delete-old-images",
+    "action": { "type": "Delete" },
+    "condition": {
+      "tagState": "any",
+      "packageNamePrefixes": ["loan-api", "notification-service"]
+    }
+  },
+  {
+    "name": "keep-recent-images",
+    "action": { "type": "Keep" },
+    "mostRecentVersions": {
+      "packageNamePrefixes": ["loan-api", "notification-service"],
+      "keepCount": 3
+    }
+  }
+]

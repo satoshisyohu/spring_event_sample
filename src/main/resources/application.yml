@@ -1,3 +1,8 @@
+server:
+  # Cloud Run は PORT で待ち受けポートを指定する
+  port: ${PORT:8080}
+  shutdown: graceful
+
 spring:
   datasource:
     url: jdbc:h2:mem:testdb
@@ -6,4 +11,19 @@ spring:
     password:
   h2:
     console:
+      # ローカル用。Cloud Run では SPRING_H2_CONSOLE_ENABLED=false で無効にする
       enabled: true
+  # Cloud Run は SIGTERM から10秒で強制終了する。次の2つとチャネルを閉じる時間 (最大1秒) の合計を、10秒未満にする
+  lifecycle:
+    # 処理中のリクエストを待つ時間
+    timeout-per-shutdown-phase: 2s
+  task:
+    execution:
+      shutdown:
+        # 停止時は、実行中と待機中の非同期の通知の完了を待つ
+        await-termination: true
+        await-termination-period: 6s
+
+notification:
+  # logging または grpc。grpc の設定は NotificationProperties を参照
+  sender: logging
