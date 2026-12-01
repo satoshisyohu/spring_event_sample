@@ -5,10 +5,10 @@
 set -euo pipefail
 
 # 次の名前は .github/workflows/ci-deploy.yml と合わせる。
-readonly AR_REPOSITORY="loan"
-readonly API_SERVICE="loan-api"
+readonly AR_REPOSITORY="spring-event-sample"
+readonly API_SERVICE="application-api"
 readonly NOTIFICATION_SERVICE="notification-service"
-readonly API_RUNTIME_SA_ID="loan-api-runtime"
+readonly API_RUNTIME_SA_ID="application-api-runtime"
 readonly NOTIFICATION_RUNTIME_SA_ID="notification-runtime"
 readonly DEPLOYER_SA_ID="github-deployer"
 readonly DEPLOY_REF="refs/heads/main"
@@ -23,7 +23,7 @@ REGION="${REGION:-asia-northeast1}"
 GITHUB_REPO="${GITHUB_REPO:-}"
 GITHUB_REPO_ID="${GITHUB_REPO_ID:-}"
 GITHUB_OWNER_ID="${GITHUB_OWNER_ID:-}"
-POOL_ID="${POOL_ID:-loan-github}"
+POOL_ID="${POOL_ID:-spring-event-sample-github}"
 PROVIDER_ID="${PROVIDER_ID:-github-oidc}"
 
 usage() {
@@ -39,7 +39,7 @@ usage() {
   --region REGION       リージョン (既定: asia-northeast1)
   --repo-id NUMBER      リポジトリの数値 ID (省略すると GitHub の API から取得)
   --owner-id NUMBER     オーナーの数値 ID (省略すると GitHub の API から取得)
-  --pool-id ID          Workload Identity プール ID (既定: loan-github)
+  --pool-id ID          Workload Identity プール ID (既定: spring-event-sample-github)
   --provider-id ID      Workload Identity プロバイダー ID (既定: github-oidc)
 
 同じ値は、環境変数 PROJECT_ID, REGION, GITHUB_REPO, GITHUB_REPO_ID,
@@ -149,7 +149,7 @@ ensure_artifact_repository() {
     retry gcloud artifacts repositories create "$AR_REPOSITORY" \
       --project "$PROJECT_ID" --location "$REGION" \
       --repository-format docker \
-      --description "loan container images"
+      --description "spring-event-sample container images"
   fi
 }
 
@@ -219,7 +219,7 @@ ensure_workload_identity_pool() {
   else
     retry gcloud iam workload-identity-pools create "$POOL_ID" \
       --project "$PROJECT_ID" --location global \
-      --display-name "GitHub Actions (loan)"
+      --display-name "GitHub Actions (sample)"
   fi
 }
 
@@ -356,7 +356,7 @@ main() {
 
   ensure_artifact_repository
   apply_cleanup_policy
-  ensure_service_account "$API_RUNTIME_SA_ID" "loan-api runtime"
+  ensure_service_account "$API_RUNTIME_SA_ID" "application-api runtime"
   ensure_service_account "$NOTIFICATION_RUNTIME_SA_ID" "notification-service runtime"
   ensure_service_account "$DEPLOYER_SA_ID" "GitHub Actions deployer"
   grant_deployer_roles

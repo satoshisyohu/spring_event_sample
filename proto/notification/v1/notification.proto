@@ -6,7 +6,7 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/satoshisyohu/spring_event_sample/notification-service/gen/notification/v1;notificationv1";
 option java_multiple_files = true;
-option java_package = "com.example.loan.adapter.notification.v1";
+option java_package = "com.example.springeventsample.adapter.notification.v1";
 
 // 通知を受け付けるサービス。本文は受け付け側が notification_id から決定する
 service NotificationService {

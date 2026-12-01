@@ -6,20 +6,20 @@
 
 ```mermaid
 flowchart LR
-    U["利用者 (IAM の認証が必要)"] -->|HTTPS| A["Cloud Run: loan-api<br>Java / HTTP"]
+    U["利用者 (IAM の認証が必要)"] -->|HTTPS| A["Cloud Run: application-api<br>Java / HTTP"]
     A -->|"gRPC (TLS) と ID トークン"| N["Cloud Run: notification-service<br>Go / gRPC (h2c)"]
     A --- H[("H2 インメモリ DB")]
     N --- Q[("メモリ上の通知キュー<br>インスタンスごと")]
 
     G["GitHub Actions"] -->|"Workload Identity Federation"| D["デプロイ用 SA"]
-    D -->|push| R["Artifact Registry: loan"]
+    D -->|push| R["Artifact Registry: spring-event-sample"]
     D -->|deploy| A
     D -->|deploy| N
 ```
 
 | ファイル | 内容 |
 |---|---|
-| `Dockerfile` / `.dockerignore` | loan-api のイメージ。ビルドコンテキストはリポジトリのルート (`proto/` を含む) |
+| `Dockerfile` / `.dockerignore` | application-api のイメージ。ビルドコンテキストはリポジトリのルート (`proto/` を含む) |
 | `notification-service/Dockerfile` | notification-service のイメージ。ビルドコンテキストは `notification-service/` (BuildKit が必要) |
 | `.github/workflows/ci-deploy.yml` | テストとデプロイ |
 | `deploy/setup-gcp.sh` | Google Cloud の初期設定 |
@@ -34,24 +34,24 @@ notification-service は、通知を受け付けるとメモリのキューに�
 | `main` への push | 実行 | テストが成功したら実行 |
 | 手動実行 (`workflow_dispatch`) | 実行 | `main` を選んだ場合のみ実行 |
 
-デプロイは、2 つのイメージをコミット SHA のタグで Artifact Registry に push した後、notification-service、loan-api の順に行います。loan-api には、デプロイした notification-service の URL を渡します。
+デプロイは、2 つのイメージをコミット SHA のタグで Artifact Registry に push した後、notification-service、application-api の順に行います。application-api には、デプロイした notification-service の URL を渡します。
 
 必要なリポジトリ変数がそろうまで、デプロイは**失敗ではなくスキップ**になります (実行結果に通知が表示されます)。Google Cloud の準備前にマージしてもかまいません。
 
 ### Cloud Run の設定
 
-| 項目 | loan-api | notification-service | 理由 |
+| 項目 | application-api | notification-service | 理由 |
 |---|---|---|---|
-| 呼び出し | 非公開 (IAM) | 非公開 (IAM) | loan-api に認証がなく、POST のたびに DB に書き込むため |
+| 呼び出し | 非公開 (IAM) | 非公開 (IAM) | application-api に認証がなく、POST のたびに DB に書き込むため |
 | Ingress | `all` | `all` | VPC を使わず、`run.app` の URL で呼び出すため。アクセスは IAM で制限する |
 | 課金方式 (CPU の割り当て) | インスタンスベース (常時) | インスタンスベース (常時) | どちらも、応答を返した後に非同期で処理するため (`--no-cpu-throttling`) |
 | CPU / メモリ | 1 / 512MiB | 1 / 512MiB | 常時割り当てで指定できる最小値 (CPU が 1 未満の場合はリクエストベースの課金が必須。インスタンスベースの課金は 512MiB 以上が必要) |
 | 起動時の CPU ブースト | 無効 | 無効 | ブーストした CPU にも課金されるため (`--no-cpu-boost`) |
 | 最小インスタンス | 0 (変更できる) | 0 | 下の「コストと制限」を参照 |
-| 最大インスタンス | 1 | 1 | 費用の増加を抑える。loan-api の H2 は、インスタンス間でデータを共有できない |
+| 最大インスタンス | 1 | 1 | 費用の増加を抑える。application-api の H2 は、インスタンス間でデータを共有できない |
 | HTTP/2 | 使わない | `--use-http2` | gRPC には HTTP/2 が必要 |
 
-loan-api の環境変数は、ワークフローがデプロイのたびに**まとめて置き換えます**。コンソールなどで手動追加した環境変数は、次のデプロイで消えます。追加する場合は、ワークフローに書いてください。
+application-api の環境変数は、ワークフローがデプロイのたびに**まとめて置き換えます**。コンソールなどで手動追加した環境変数は、次のデプロイで消えます。追加する場合は、ワークフローに書いてください。
 
 | 環境変数 | 値 |
 |---|---|
@@ -62,7 +62,7 @@ loan-api の環境変数は、ワークフローがデプロイのたびに**ま
 | `NOTIFICATION_GRPC_AUDIENCE` | `https://<notification-service のホスト>` |
 | `NOTIFICATION_GRPC_DEADLINE` | 任意。同じ名前のリポジトリ変数がある場合のみ設定 |
 | `SPRING_H2_CONSOLE_ENABLED` | `false` (H2 コンソールは必ず無効にする) |
-| `LOGGING_STRUCTURED_FORMAT_CONSOLE` | `com.example.loan.logging.CloudLoggingFormatter` (ログを JSON で出力する) |
+| `LOGGING_STRUCTURED_FORMAT_CONSOLE` | `com.example.springeventsample.logging.CloudLoggingFormatter` (ログを JSON で出力する) |
 | `GOOGLE_CLOUD_PROJECT` | プロジェクト ID (ログをトレースに関連付ける) |
 
 notification-service には、`GOOGLE_CLOUD_PROJECT` だけを設定します。
@@ -71,9 +71,9 @@ notification-service には、`GOOGLE_CLOUD_PROJECT` だけを設定します。
 
 | サービスアカウント | 付ける権限 |
 |---|---|
-| `loan-api-runtime` (loan-api の実行用) | notification-service に対する `roles/run.invoker` のみ |
+| `application-api-runtime` (application-api の実行用) | notification-service に対する `roles/run.invoker` のみ |
 | `notification-runtime` (notification-service の実行用) | なし |
-| `github-deployer` (GitHub Actions のデプロイ用) | `roles/run.developer` (プロジェクト)、`roles/artifactregistry.writer` (リポジトリ `loan` のみ)、`roles/iam.serviceAccountUser` (上の 2 つの実行用 SA のみ) |
+| `github-deployer` (GitHub Actions のデプロイ用) | `roles/run.developer` (プロジェクト)、`roles/artifactregistry.writer` (リポジトリ `spring-event-sample` のみ)、`roles/iam.serviceAccountUser` (上の 2 つの実行用 SA のみ) |
 
 - サービスアカウントの JSON キーは作りません。
 - Workload Identity プロバイダーは、リポジトリとオーナーの**数値 ID** が一致するトークンだけを受け付けます。
@@ -117,16 +117,16 @@ deploy/setup-gcp.sh --project-id <PROJECT_ID> --repo <OWNER>/<REPO>
 |---|---|
 | `--region` | 既定は `asia-northeast1` |
 | `--repo-id` / `--owner-id` | GitHub の数値 ID。省略すると取得します |
-| `--pool-id` / `--provider-id` | 既定は `loan-github` / `github-oidc` |
+| `--pool-id` / `--provider-id` | 既定は `spring-event-sample-github` / `github-oidc` |
 
 スクリプトは、次のことを行います。
 
 1. 必要な API を有効にする
-2. Artifact Registry のリポジトリ `loan` を作り、古いイメージを削除するクリーンアップポリシー (`deploy/artifact-cleanup-policy.json`) を設定する
+2. Artifact Registry のリポジトリ `spring-event-sample` を作り、古いイメージを削除するクリーンアップポリシー (`deploy/artifact-cleanup-policy.json`) を設定する
 3. 3 つのサービスアカウントを作り、権限を付ける
 4. Workload Identity のプールとプロバイダーを作り、`main` ブランチからの借用を許可する
 5. 2 つの Cloud Run サービスがなければ、仮のイメージ (`us-docker.pkg.dev/cloudrun/container/hello`) で非公開のサービスを作る
-6. `loan-api-runtime` に、notification-service の呼び出しを許可する
+6. `application-api-runtime` に、notification-service の呼び出しを許可する
 
 何度実行してもかまいません。既存の Cloud Run サービスのイメージや公開設定は変更しません。クリーンアップポリシーは、実行のたびにファイルの内容で設定し直します。同じ名前のプロバイダーが別の条件で存在する場合は、上書きせずに停止します。
 
@@ -138,14 +138,14 @@ GitHub のリポジトリで **Settings > Secrets and variables > Actions > Vari
 |---|---|
 | `GCP_PROJECT_ID` | `<PROJECT_ID>` |
 | `GCP_REGION` | `asia-northeast1` |
-| `GCP_WORKLOAD_IDENTITY_PROVIDER` | `projects/<番号>/locations/global/workloadIdentityPools/loan-github/providers/github-oidc` |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` | `projects/<番号>/locations/global/workloadIdentityPools/spring-event-sample-github/providers/github-oidc` |
 | `GCP_DEPLOYER_SERVICE_ACCOUNT` | `github-deployer@<PROJECT_ID>.iam.gserviceaccount.com` |
 
 次の変数は任意です。
 
 | 変数 | 既定 | 説明 |
 |---|---|---|
-| `LOAN_API_MIN_INSTANCES` | `0` | loan-api の最小インスタンス数。`0` か `1` を指定します |
+| `APPLICATION_API_MIN_INSTANCES` | `0` | application-api の最小インスタンス数。`0` か `1` を指定します |
 | `NOTIFICATION_GRPC_DEADLINE` | アプリケーションの既定 (`10s`) | gRPC の呼び出し期限 |
 
 値を登録するのは、**リポジトリ**の変数です。Environment の変数は使いません。
@@ -170,12 +170,12 @@ REGION=asia-northeast1
 
 1. GitHub の Actions で、`Deploy to Cloud Run` が**成功** (スキップではない) になっていることを確認します。実行結果の Summary に、2 つのサービスの URL が表示されます。
 
-2. loan-api を呼び出します。非公開のため、次のどちらかの方法を使います。呼び出すアカウントには、`roles/run.invoker` を含む権限が必要です (プロジェクトのオーナーは呼び出せます)。
+2. application-api を呼び出します。非公開のため、次のどちらかの方法を使います。呼び出すアカウントには、`roles/run.invoker` を含む権限が必要です (プロジェクトのオーナーは呼び出せます)。
 
    **方法 A: プロキシを使う。** 起動したままにして、別のターミナルから呼び出します。初回は、プロキシ用のコンポーネントのインストールを求められることがあります。
 
    ```bash
-   gcloud run services proxy loan-api --project "$PROJECT_ID" --region "$REGION" --port 8080
+   gcloud run services proxy application-api --project "$PROJECT_ID" --region "$REGION" --port 8080
    ```
 
    ```bash
@@ -185,7 +185,7 @@ REGION=asia-northeast1
    **方法 B: ID トークンを付けて直接呼び出す。**
 
    ```bash
-   URL="$(gcloud run services describe loan-api --project "$PROJECT_ID" --region "$REGION" --format 'value(status.url)')"
+   URL="$(gcloud run services describe application-api --project "$PROJECT_ID" --region "$REGION" --format 'value(status.url)')"
    curl -X POST -H "Authorization: Bearer $(gcloud auth print-identity-token)" "$URL/applications"
    ```
 
@@ -195,12 +195,12 @@ REGION=asia-northeast1
    {"applicationId":1,"status":"APPLIED"}
    ```
 
-3. 通知が処理されたことを、**両方のログ**で確認します。loan-api の 200 の応答は、通知の成功を意味しません。また、notification-service が loan-api に返す成功の応答は「受け付けた」ことだけを意味します。送信の結果は、notification-service のログで確認します。ログの反映には、少し時間がかかることがあります。
+3. 通知が処理されたことを、**両方のログ**で確認します。application-api の 200 の応答は、通知の成功を意味しません。また、notification-service が application-api に返す成功の応答は「受け付けた」ことだけを意味します。送信の結果は、notification-service のログで確認します。ログの反映には、少し時間がかかることがあります。
 
-   loan-api のログ (`通知送信 ...` があれば送信に成功。失敗した場合はエラーのログが出ます):
+   application-api のログ (`通知送信 ...` があれば送信に成功。失敗した場合はエラーのログが出ます):
 
    ```bash
-   gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="loan-api" AND jsonPayload.message:"通知"' \
+   gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="application-api" AND jsonPayload.message:"通知"' \
      --project "$PROJECT_ID" --freshness 1h --limit 20 \
      --format 'value(timestamp, jsonPayload.traceId, jsonPayload.message)'
    ```
@@ -218,7 +218,7 @@ REGION=asia-northeast1
 4. トークンなしでは呼び出せないことを確認します。`403` が表示されれば、非公開です。
 
    ```bash
-   URL="$(gcloud run services describe loan-api --project "$PROJECT_ID" --region "$REGION" --format 'value(status.url)')"
+   URL="$(gcloud run services describe application-api --project "$PROJECT_ID" --region "$REGION" --format 'value(status.url)')"
    curl -s -o /dev/null -w '%{http_code}\n' -X POST "$URL/applications"
    ```
 
@@ -240,9 +240,9 @@ gcloud logging read "resource.type=\"cloud_run_revision\" AND jsonPayload.traceI
 
 | サービス | `message` |
 |---|---|
-| loan-api | `コントローラーの処理を開始します` |
-| loan-api | `コントローラーの処理を終了します` (処理時間 `durationMs`) |
-| loan-api | `通知送信` (gRPC の呼び出しが成功) |
+| application-api | `コントローラーの処理を開始します` |
+| application-api | `コントローラーの処理を終了します` (処理時間 `durationMs`) |
+| application-api | `通知送信` (gRPC の呼び出しが成功) |
 | notification-service | `通知を受け付けました` |
 | notification-service | `通知送信` |
 
@@ -252,14 +252,14 @@ gcloud logging read "resource.type=\"cloud_run_revision\" AND jsonPayload.traceI
 - 起動時のログや、HTTP のリクエストと関係のないログには、トレース ID がないことがあります。
 - Cloud Run 上でのログの出力と関連付けは、デプロイ後に確認してください。
 
-## loan-api を公開する場合 (任意)
+## application-api を公開する場合 (任意)
 
 既定は非公開です。公開は、必要な場合に自分で明示的に行います。
 
-> **注意:** loan-api には認証がありません。公開すると、URL を知っている人は誰でも DB に書き込めます。インスタンスが動き続けると、インスタンスベースの課金では費用も増えます。レート制限もありません。
+> **注意:** application-api には認証がありません。公開すると、URL を知っている人は誰でも DB に書き込めます。インスタンスが動き続けると、インスタンスベースの課金では費用も増えます。レート制限もありません。
 
 ```bash
-gcloud run services add-iam-policy-binding loan-api \
+gcloud run services add-iam-policy-binding application-api \
   --project "$PROJECT_ID" --region "$REGION" \
   --member allUsers --role roles/run.invoker
 ```
@@ -267,7 +267,7 @@ gcloud run services add-iam-policy-binding loan-api \
 非公開に戻すには、次を実行します。
 
 ```bash
-gcloud run services remove-iam-policy-binding loan-api \
+gcloud run services remove-iam-policy-binding application-api \
   --project "$PROJECT_ID" --region "$REGION" \
   --member allUsers --role roles/run.invoker
 ```
@@ -285,7 +285,7 @@ gcloud run services remove-iam-policy-binding loan-api \
 
 | 設定 | 内容 |
 |---|---|
-| 最小インスタンス | どちらも 0 (loan-api は変更できる) |
+| 最小インスタンス | どちらも 0 (application-api は変更できる) |
 | 最大インスタンス | どちらも 1 |
 | CPU / メモリ | どちらも 1 / 512MiB (CPU の常時割り当てで指定できる最小値) |
 | 起動時の CPU ブースト | どちらも無効。起動が遅くなる可能性がある |
@@ -297,7 +297,7 @@ gcloud run services remove-iam-policy-binding loan-api \
 
 ### 古いイメージの自動削除
 
-- 削除の対象は `loan-api` と `notification-service` のイメージだけです。残す数は、`deploy/artifact-cleanup-policy.json` の `keepCount` で変更し、`setup-gcp.sh` を再実行します。
+- 削除の対象は `application-api` と `notification-service` のイメージだけです。残す数は、`deploy/artifact-cleanup-policy.json` の `keepCount` で変更し、`setup-gcp.sh` を再実行します。
 - 削除は定期的なバックグラウンド処理のため、反映には 1 日程度かかることがあります。push の直後は、4 つ以上残っていることがあります。
 - Cloud Run はデプロイ時にイメージを取り込み、**トラフィックを受け付けるリビジョン**が使っている間はコピーを保持します。新しいインスタンスの起動で、Artifact Registry からは取得しません。そのため、実行中のリビジョンは、元のイメージが削除されても影響を受けない仕組みです ([公式の説明](https://cloud.google.com/run/docs/deploying))。
 - **古いリビジョンに戻せることは保証されません。** トラフィックを受け付けていないリビジョンは、上の保持の対象ではありません。戻す場合は、ワークフローの再実行か revert で、イメージを作り直してください。
@@ -306,7 +306,7 @@ gcloud run services remove-iam-policy-binding loan-api \
 
 参考: [クリーンアップポリシー](https://cloud.google.com/artifact-registry/docs/repositories/cleanup-policy)
 
-### メモリ (loan-api の 512MiB)
+### メモリ (application-api の 512MiB)
 
 JVM は `Dockerfile` で、ヒープの上限を 40%、GC を SerialGC にするなど、512MiB 向けに設定しています。ローカル (arm64、`--memory=512m --cpus=1`) で、Go のコンテナに接続して確認した結果は次のとおりです。**Cloud Run (amd64) では確認していません。**
 
@@ -321,7 +321,7 @@ JVM は `Dockerfile` で、ヒープの上限を 40%、GC を SerialGC にする
 
 H2 のデータはヒープに増え続けます。ヒープが不足すると JVM を終了する設定のため、その場合はデータと未送信の通知が失われます。Cloud Run の起動時間は、上の値より長くなる可能性があります。依存関係や JVM の設定を変えた場合は、再び確認してください。
 
-### loan-api の最小インスタンス数
+### application-api の最小インスタンス数
 
 | 値 | 利点 | 欠点 |
 |---|---|---|
@@ -330,13 +330,13 @@ H2 のデータはヒープに増え続けます。ヒープが不足すると J
 
 アイドル状態のインスタンスが残る時間は保証されません (最小インスタンスで維持しているもの以外は、最大 15 分です)。
 
-変更するには、リポジトリ変数 `LOAN_API_MIN_INSTANCES` を設定して、ワークフローを再実行します。
+変更するには、リポジトリ変数 `APPLICATION_API_MIN_INSTANCES` を設定して、ワークフローを再実行します。
 
 ### notification-service の最小インスタンス数
 
 ワークフローでは `0` に固定しています (`--min-instances 0`)。
 
-- インスタンスがない状態で呼び出すと、起動を待つ分だけ応答が遅くなります。起動が呼び出しの期限に間に合わないと、loan-api 側では通知の失敗になります。
+- インスタンスがない状態で呼び出すと、起動を待つ分だけ応答が遅くなります。起動が呼び出しの期限に間に合わないと、application-api 側では通知の失敗になります。
 - Cloud Run の説明では、インスタンスを 1 から 0 にする判断は、リクエストを処理しているかどうかで行います。キューの未送信の通知はリクエストではないため、残っていても停止される可能性があると考えてください。
 - アイドル状態のインスタンスは、いつでも停止される可能性があります (残る時間は最大 15 分で、下限の保証はありません)。インスタンスベースの課金は、キューを送り終えるまでインスタンスが残ることを保証しません。
 - 停止までに送りきれなかった通知は失われます。実際の停止のタイミングは確認していません。
@@ -348,7 +348,7 @@ H2 のデータはヒープに増え続けます。ヒープが不足すると J
 |---|---|
 | 容量 | 100 件。件数だけの制限で、バイト数の上限はない |
 | 送信 | 2 並行。1 件のタイムアウトは 5 秒。失敗してもログに残すだけで、再送しない |
-| 満杯の場合 | 受け付けずに `RESOURCE_EXHAUSTED` を返す。loan-api は再送しない |
+| 満杯の場合 | 受け付けずに `RESOURCE_EXHAUSTED` を返す。application-api は再送しない |
 | 停止中の場合 | 受け付けを止めた後は `UNAVAILABLE` を返す |
 | 停止 (SIGTERM) | 処理中の gRPC を最大 3 秒待つ。キューの送信は SIGTERM から 8.5 秒で打ち切り (3 秒を含む)、その後の待ちは最大 0.5 秒 |
 
@@ -372,10 +372,10 @@ H2 のデータはヒープに増え続けます。ヒープが不足すると J
 - **データは永続化されません。** H2 はインメモリ DB です。デプロイ、再起動、スケールダウンでデータは消え、申し込み ID は 1 から振り直されます。
 - **最大インスタンス 1 は、厳密な保証ではありません。** Cloud Run は、一時的に上限を超えてインスタンスを起動することがあります。デプロイの切り替え中は、新旧のインスタンスが同時に動くこともあります。その場合、インスタンスごとにデータが異なります。
 - **通知は失われる可能性があります。** インスタンスベースの課金にすると、応答後も CPU が使えますが、配信は保証されません。**どちらのサービスにも、再送の仕組みはありません。** 停止時は、SIGTERM の 10 秒後に強制終了されます。
-  - loan-api: 停止時は、処理中のリクエストを最大 2 秒、非同期の通知を最大 6 秒待ちます (`application.yml`)。通知がたまっていると、送りきれません。ローカルで大量の POST を送っている最中に停止した確認では、停止は 8.0 秒で終わりましたが、通知の失敗のログが 326 件出ました。
+  - application-api: 停止時は、処理中のリクエストを最大 2 秒、非同期の通知を最大 6 秒待ちます (`application.yml`)。通知がたまっていると、送りきれません。ローカルで大量の POST を送っている最中に停止した確認では、停止は 8.0 秒で終わりましたが、通知の失敗のログが 326 件出ました。
   - notification-service: キューはメモリ上にしかありません。インスタンスが異常終了した場合 (メモリ不足を含む) や、停止までに送りきれなかった場合、残りの通知は失われます。
   - 確実に届けるには、永続化されたキューや Transactional Outbox などが必要です。
-- **成功の応答は、送信の保証ではありません。** notification-service が受け付けた後に送信に失敗しても、loan-api には伝わりません。
+- **成功の応答は、送信の保証ではありません。** notification-service が受け付けた後に送信に失敗しても、application-api には伝わりません。
 - **キューは、インスタンスごとに独立しています。** インスタンス間で共有せず、他のインスタンスが引き継ぐこともありません。最大インスタンスは 1 ですが、デプロイの切り替え中などは複数になることがあります。また、2 並行で送信するため、受け付けた順に送信される保証はありません。
 - **コールドスタートの影響を受けます。** notification-service の起動に時間がかかると、受け付けの呼び出しが期限切れになることがあります。その場合は、`NOTIFICATION_GRPC_DEADLINE` を長くします。
 - **通知の送付は仮実装です。** notification-service は、受け付けた内容をログに出力します。通知の内容 (可変文言を含む) と対象の ID は、両方のサービスのログに残る場合があります。実データを扱う前に、見直してください。
@@ -400,9 +400,9 @@ gcloud run services update-traffic <サービス名> --project "$PROJECT_ID" --r
 | デプロイがスキップになる | 実行したブランチが `main` か。4 つの必須の変数を、Variables に登録したか |
 | 認証のステップで失敗する、`iam.serviceAccounts.getAccessToken` が拒否される | 変数の値。設定直後は数分待つ。リポジトリを作り直した場合や移管した場合は、数値 ID が変わる (下を参照) |
 | `Cannot read Cloud Run service` | `setup-gcp.sh` が最後まで成功したか。`GCP_REGION` が、実行時の `--region` と同じか |
-| loan-api のログに `PERMISSION_DENIED` や `UNAUTHENTICATED` が出る | notification-service に、`loan-api-runtime` の `roles/run.invoker` があるか (`setup-gcp.sh` を再実行する) |
-| loan-api のログに `DEADLINE_EXCEEDED` が出る | `NOTIFICATION_GRPC_DEADLINE` を長くする |
-| loan-api のログに `RESOURCE_EXHAUSTED` が出る | notification-service のキューが満杯の可能性がある。送信が遅れていないか、失敗していないかをログで確認する。拒否された通知は再送されない |
+| application-api のログに `PERMISSION_DENIED` や `UNAUTHENTICATED` が出る | notification-service に、`application-api-runtime` の `roles/run.invoker` があるか (`setup-gcp.sh` を再実行する) |
+| application-api のログに `DEADLINE_EXCEEDED` が出る | `NOTIFICATION_GRPC_DEADLINE` を長くする |
+| application-api のログに `RESOURCE_EXHAUSTED` が出る | notification-service のキューが満杯の可能性がある。送信が遅れていないか、失敗していないかをログで確認する。拒否された通知は再送されない |
 | ログにメモリの上限超過や `OutOfMemoryError` が出る | H2 のデータが増えていないか。メモリを増やす場合は、ワークフローの `--memory` を変更する (費用が増える) |
 | `setup-gcp.sh` が API の有効化で失敗する | プロジェクト ID と、課金が有効かどうか |
 
@@ -422,11 +422,11 @@ gcloud projects delete "$PROJECT_ID"
 
 ```bash
 # Cloud Run のサービス
-gcloud run services delete loan-api --project "$PROJECT_ID" --region "$REGION"
+gcloud run services delete application-api --project "$PROJECT_ID" --region "$REGION"
 gcloud run services delete notification-service --project "$PROJECT_ID" --region "$REGION"
 
 # Artifact Registry のリポジトリ (イメージも削除される)
-gcloud artifacts repositories delete loan --project "$PROJECT_ID" --location "$REGION"
+gcloud artifacts repositories delete spring-event-sample --project "$PROJECT_ID" --location "$REGION"
 
 # デプロイ用 SA のプロジェクトの権限 (SA を削除する前に外す)
 gcloud projects remove-iam-policy-binding "$PROJECT_ID" \
@@ -435,11 +435,11 @@ gcloud projects remove-iam-policy-binding "$PROJECT_ID" \
 
 # サービスアカウント
 gcloud iam service-accounts delete "github-deployer@${PROJECT_ID}.iam.gserviceaccount.com" --project "$PROJECT_ID"
-gcloud iam service-accounts delete "loan-api-runtime@${PROJECT_ID}.iam.gserviceaccount.com" --project "$PROJECT_ID"
+gcloud iam service-accounts delete "application-api-runtime@${PROJECT_ID}.iam.gserviceaccount.com" --project "$PROJECT_ID"
 gcloud iam service-accounts delete "notification-runtime@${PROJECT_ID}.iam.gserviceaccount.com" --project "$PROJECT_ID"
 
 # Workload Identity プール (プロバイダーも削除される)
-gcloud iam workload-identity-pools delete loan-github --project "$PROJECT_ID" --location global
+gcloud iam workload-identity-pools delete spring-event-sample-github --project "$PROJECT_ID" --location global
 ```
 
 - 削除したプールは、30 日間は復元できる状態で残り、同じ ID では新しく作れません。この期間に `setup-gcp.sh` を再実行すると、プールを復元します。
