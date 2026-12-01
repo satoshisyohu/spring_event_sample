@@ -95,13 +95,13 @@ jobs:
       PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       REGION: ${{ vars.GCP_REGION }}
       # 次の名前は deploy/setup-gcp.sh と合わせる。
-      AR_REPOSITORY: loan
-      API_SERVICE: loan-api
+      AR_REPOSITORY: spring-event-sample
+      API_SERVICE: application-api
       NOTIFICATION_SERVICE: notification-service
-      API_RUNTIME_SA_ID: loan-api-runtime
+      API_RUNTIME_SA_ID: application-api-runtime
       NOTIFICATION_RUNTIME_SA_ID: notification-runtime
       # 任意の設定
-      LOAN_API_MIN_INSTANCES: ${{ vars.LOAN_API_MIN_INSTANCES || '0' }}
+      APPLICATION_API_MIN_INSTANCES: ${{ vars.APPLICATION_API_MIN_INSTANCES || '0' }}
       NOTIFICATION_GRPC_DEADLINE: ${{ vars.NOTIFICATION_GRPC_DEADLINE }}
     steps:
       - uses: actions/checkout@v7
@@ -199,7 +199,7 @@ jobs:
       # --no-cpu-throttling: 通知はレスポンスの後に非同期で送るため、インスタンスベースの課金にする。
       # --max-instances / --max 1: DB がインメモリの H2 で、インスタンス間でデータを共有できない。
       # --set-env-vars は環境変数を置き換えるため、必要なものはすべてここに書く。
-      - name: Deploy loan-api
+      - name: Deploy application-api
         run: |
           env_vars=(
             "NOTIFICATION_SENDER=grpc"
@@ -209,7 +209,7 @@ jobs:
             "NOTIFICATION_GRPC_AUDIENCE=${NOTIFICATION_URL}"
             "SPRING_H2_CONSOLE_ENABLED=false"
             # ログを JSON で出力し、トレースに関連付ける
-            "LOGGING_STRUCTURED_FORMAT_CONSOLE=com.example.loan.logging.CloudLoggingFormatter"
+            "LOGGING_STRUCTURED_FORMAT_CONSOLE=com.example.springeventsample.logging.CloudLoggingFormatter"
             "GOOGLE_CLOUD_PROJECT=${PROJECT_ID}"
           )
           if [[ -n "$NOTIFICATION_GRPC_DEADLINE" ]]; then
@@ -229,7 +229,7 @@ jobs:
             --memory 512Mi \
             --no-cpu-throttling \
             --no-cpu-boost \
-            --min-instances "$LOAN_API_MIN_INSTANCES" \
+            --min-instances "$APPLICATION_API_MIN_INSTANCES" \
             --max-instances 1 \
             --max 1 \
             --set-env-vars "$joined" \

@@ -146,8 +146,8 @@ const file_notification_v1_notification_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1a\n" +
 	"\x18SendNotificationResponse2~\n" +
 	"\x13NotificationService\x12g\n" +
-	"\x10SendNotification\x12(.notification.v1.SendNotificationRequest\x1a).notification.v1.SendNotificationResponseB\x91\x01\n" +
-	"(com.example.loan.adapter.notification.v1P\x01Zcgithub.com/satoshisyohu/spring_event_sample/notification-service/gen/notification/v1;notificationv1b\x06proto3"
+	"\x10SendNotification\x12(.notification.v1.SendNotificationRequest\x1a).notification.v1.SendNotificationResponseB\x9e\x01\n" +
+	"5com.example.springeventsample.adapter.notification.v1P\x01Zcgithub.com/satoshisyohu/spring_event_sample/notification-service/gen/notification/v1;notificationv1b\x06proto3"
 
 var (
 	file_notification_v1_notification_proto_rawDescOnce sync.Once

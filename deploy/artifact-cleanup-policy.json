@@ -4,14 +4,14 @@
     "action": { "type": "Delete" },
     "condition": {
       "tagState": "any",
-      "packageNamePrefixes": ["loan-api", "notification-service"]
+      "packageNamePrefixes": ["application-api", "notification-service"]
     }
   },
   {
     "name": "keep-recent-images",
     "action": { "type": "Keep" },
     "mostRecentVersions": {
-      "packageNamePrefixes": ["loan-api", "notification-service"],
+      "packageNamePrefixes": ["application-api", "notification-service"],
       "keepCount": 3
     }
   }

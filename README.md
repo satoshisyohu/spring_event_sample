@@ -178,7 +178,7 @@ go test ./...
 
 ## パッケージ構成
 
-`src/main/java/com/example/loan` の主な構成です。
+`src/main/java/com/example/springeventsample` の主な構成です。
 
 | パッケージ | 役割 |
 |---|---|

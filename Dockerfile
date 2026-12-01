@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# loan-api (Java) のイメージ。ビルドコンテキストはリポジトリのルート。
+# application-api (Java) のイメージ。ビルドコンテキストはリポジトリのルート。
 # protoc の公式バイナリは glibc が必要なため、Alpine ではなく Ubuntu (noble) ベースを使う。
 
 FROM eclipse-temurin:17-jdk-noble AS build
