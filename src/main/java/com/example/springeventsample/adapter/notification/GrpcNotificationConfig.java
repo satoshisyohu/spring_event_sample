@@ -5,6 +5,7 @@ import com.google.auth.oauth2.GoogleCredentials;
 import com.google.auth.oauth2.IdTokenCredentials;
 import com.google.auth.oauth2.IdTokenProvider;
 import io.grpc.CallCredentials;
+import io.grpc.ManagedChannelBuilder;
 import io.grpc.auth.MoreCallCredentials;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -14,6 +15,7 @@ import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguratio
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.grpc.autoconfigure.client.GrpcClientProperties;
+import org.springframework.grpc.client.GrpcChannelBuilderCustomizer;
 import org.springframework.grpc.client.GrpcChannelFactory;
 import org.springframework.grpc.client.ImportGrpcClients;
 
@@ -58,6 +60,22 @@ public class GrpcNotificationConfig {
                 channel.getAddress(), NotificationProperties.Grpc.usesTls(channel), grpc.auth(), grpc.deadline());
 
         return new GrpcNotificationSender(stub, grpc.deadline());
+    }
+
+    /**
+     * 通知サービスのチャネルだけに、インターセプターを適用する
+     * <p>
+     * すべてのチャネルに適用する場合は、代わりに ClientInterceptor のBeanへ @GlobalClientInterceptor を付ける。
+     * スタブの withInterceptors は使わない。スタブのチャネルが ManagedChannel ではなくなり、
+     * {@link GrpcNotificationSender#close()} でチャネルを閉じられなくなる
+     */
+    @Bean
+    <T extends ManagedChannelBuilder<T>> GrpcChannelBuilderCustomizer<T> notificationChannelInterceptors() {
+        return (channelName, builder) -> {
+            if (NotificationProperties.CHANNEL_NAME.equals(channelName)) {
+                builder.intercept(new GrpcCallLoggingInterceptor());
+            }
+        };
     }
 
     /**
