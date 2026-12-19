@@ -49,12 +49,14 @@ sequenceDiagram
     participant Q as メモリのキュー
     participant W as ワーカー
 
-    N->>G: SendNotification (gRPC)
-    G->>Q: キューに追加
+    N->>G: BatchSendNotifications (gRPC)
+    G->>Q: すべての通知をキューに追加
     G-->>N: 受け付けた
     W->>Q: 取り出す
     W->>W: 送信 (仮実装はログ出力)
 ```
+
+1 つのイベントから作った通知は、`BatchSendNotifications` でまとめて送ります。通知サービスは、すべての通知を受け付けるか、1 件も受け付けないかのどちらかです。1 回で送れるのは 100 件までです。100 件を超える場合、Java 側は 100 件ごとに分けて送ります。
 
 gRPC の成功は、受け付けたことを表します。送信できたことは保証しません。
 
@@ -104,10 +106,10 @@ cd notification-service
 make run
 ```
 
-2 つ目のターミナルで、アプリケーションを起動します。手元では TLS を使わないため、`NOTIFICATION_GRPC_PLAINTEXT=true` が必要です。
+2 つ目のターミナルで、アプリケーションを起動します。手元では TLS を使わないため、`SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE=plaintext` が必要です。
 
 ```bash
-NOTIFICATION_SENDER=grpc NOTIFICATION_GRPC_PLAINTEXT=true ./gradlew bootRun
+NOTIFICATION_SENDER=grpc SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE=plaintext ./gradlew bootRun
 ```
 
 申し込むと、通知サービスのログに「通知を受け付けました」と「通知送信」が出力されます。
@@ -115,11 +117,13 @@ NOTIFICATION_SENDER=grpc NOTIFICATION_GRPC_PLAINTEXT=true ./gradlew bootRun
 | 環境変数 | 既定値 | 内容 |
 |---|---|---|
 | `NOTIFICATION_SENDER` | `logging` | `logging` または `grpc` |
-| `NOTIFICATION_GRPC_TARGET` | `localhost:8081` | 接続先 (`host:port`) |
-| `NOTIFICATION_GRPC_PLAINTEXT` | `false` | TLS を使わない場合は `true` |
+| `SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_ADDRESS` | `localhost:8081` | 接続先 (`host:port`) |
+| `SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE` | `tls` | TLS を使わない場合は `plaintext` |
 | `NOTIFICATION_GRPC_AUTH` | `none` | `none` または `google-id-token` (Cloud Run のサービス間認証) |
 | `NOTIFICATION_GRPC_AUDIENCE` | なし | `google-id-token` の場合は必須。接続先の URL |
 | `NOTIFICATION_GRPC_DEADLINE` | `10s` | 1 回の呼び出しの期限 |
+
+gRPC のクライアントは、Spring gRPC の `@ImportGrpcClients` で作ります (`GrpcNotificationConfig`)。接続先と TLS は、Spring gRPC のチャネルの設定 (`spring.grpc.client.channels.notification`) で指定します。Spring gRPC のその他の設定 (keep-alive など) も、同じ場所で指定できます。
 
 接続仕様は [proto/notification/v1/notification.proto](proto/notification/v1/notification.proto) です。Java のコードはビルド時に生成します。Go の生成コードはリポジトリに含めているため、`.proto` を変更した場合は `notification-service` で `make generate` を実行してください (`protoc` が必要です)。
 
@@ -158,7 +162,8 @@ go test ./...
 - コミット後に別スレッドで通知し、呼び出し元を待たせない
 - ロールバックした場合は通知しない
 - 通知に失敗しても、申し込みの登録は成功する
-- 一部の通知に失敗しても、残りは通知する
+- 一部の通知ルールが失敗しても、残りは通知する
+- 1 つのイベントから作った通知は、1 回の送信でまとめて送る
 
 テストログに出る「通知に失敗しました」というエラーは、失敗時のテストで意図的に発生させたものです。
 
@@ -229,7 +234,7 @@ public class SampleNotificationPolicy implements NotificationPolicy<ApplicationF
 }
 ```
 
-1 つの通知ルールが送る通知は、最大 1 件です。1 つのイベントで複数の通知を送る場合は、通知ルールを複数作ります。
+1 つの通知ルールが送る通知は、最大 1 件です。1 つのイベントで複数の通知を送る場合は、通知ルールを複数作ります。同じイベントから作った通知は、リスナーが 1 回の送信にまとめます。
 
 ### 新しいイベントを追加する
 
@@ -245,6 +250,7 @@ public class SampleNotificationPolicy implements NotificationPolicy<ApplicationF
 - **スレッドプールは、停止時の待機以外は Spring Boot の標準設定です。** 停止時は非同期の通知の完了を最大 6 秒待ちます。キューに上限はないため、本番で使う場合は検討してください。
 - **通知サービスのキューはメモリ上にあります。** 上限は 100 件で、インスタンスごとに独立しています。送信に失敗した場合は再送しません。停止時は残りを送り、送りきれなかった通知はログに残します。異常終了や強制終了の場合は、ログに残らないまま失われます。
 - **通知サービスが受け付けられない場合も、再送しません。** キューが満杯 (`RESOURCE_EXHAUSTED`)、停止中 (`UNAVAILABLE`)、期限切れなどの場合、Java 側はログを残すだけです。
+- **同じイベントの通知は、まとめて成功するか、まとめて失敗します。** 1 件でも不正な通知があると、同じ呼び出しの通知はすべて受け付けられません。100 件を超えて分けて送った場合は、成功した呼び出しの分だけが受け付けられます。
 - **トレース ID はログの紐づけだけに使います。** スパンは送信しないため、処理の区間ごとの時間を画面で見ることはできません。
 - **クラウドの実行環境では、レスポンス後の処理に注意してください。** たとえば Cloud Run のリクエストベース課金では、レスポンスを返した後の CPU が制限されるため、非同期の通知が遅れたり失われたりする可能性があります。このリポジトリのデプロイ設定では、両方のサービスに常時 CPU を割り当てます。料金への影響は [docs/deploy.md](docs/deploy.md) を参照してください。
 - 認証はないため、登録者と更新者は `system` で固定しています。

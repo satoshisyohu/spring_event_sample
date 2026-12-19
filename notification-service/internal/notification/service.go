@@ -4,6 +4,7 @@ package notification
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"go.opentelemetry.io/otel/trace"
@@ -26,6 +27,9 @@ func NewService(queue Queue, logger *slog.Logger) *Service {
 	return &Service{queue: queue, logger: logger}
 }
 
+// MaxBatchSize は BatchSendNotifications で1回に受け付ける通知の上限。
+const MaxBatchSize = 100
+
 // SendNotification はリクエストを検証して通知を受け付け、送信の完了を待たずに応答する。
 func (s *Service) SendNotification(
 	ctx context.Context, req *notificationv1.SendNotificationRequest,
@@ -35,26 +39,59 @@ func (s *Service) SendNotification(
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	n := Notification{
+	n := toNotification(ctx, req)
+	if err := s.queue.Enqueue(ctx, n); err != nil {
+		return nil, s.rejected(ctx, []Notification{n}, err)
+	}
+	s.accepted(ctx, []Notification{n})
+
+	return &notificationv1.SendNotificationResponse{}, nil
+}
+
+// BatchSendNotifications は複数の通知をまとめて検証して受け付ける。
+// すべての通知を受け付けるか、1件も受け付けないかのどちらかになる。
+func (s *Service) BatchSendNotifications(
+	ctx context.Context, req *notificationv1.BatchSendNotificationsRequest,
+) (*notificationv1.BatchSendNotificationsResponse, error) {
+	if err := validateBatch(req); err != nil {
+		s.logger.WarnContext(ctx, "不正なリクエストです", slog.String("error", err.Error()))
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	ns := make([]Notification, len(req.GetRequests()))
+	for i, r := range req.GetRequests() {
+		ns[i] = toNotification(ctx, r)
+	}
+	if err := s.queue.EnqueueAll(ctx, ns); err != nil {
+		return nil, s.rejected(ctx, ns, err)
+	}
+	s.accepted(ctx, ns)
+
+	return &notificationv1.BatchSendNotificationsResponse{}, nil
+}
+
+func toNotification(ctx context.Context, req *notificationv1.SendNotificationRequest) Notification {
+	return Notification{
 		NotificationID: req.GetNotificationId(),
 		TargetID:       req.GetTargetId(),
 		Variables:      req.GetVariables(),
 		OccurredAt:     req.GetOccurredAt().AsTime(),
 		SpanContext:    trace.SpanContextFromContext(ctx),
 	}
-	if err := s.queue.Enqueue(ctx, n); err != nil {
-		return nil, s.rejected(ctx, n, err)
-	}
-	s.logger.InfoContext(ctx, "通知を受け付けました",
-		slog.String("notificationId", n.NotificationID),
-		slog.String("targetId", n.TargetID),
-	)
-
-	return &notificationv1.SendNotificationResponse{}, nil
 }
 
-// rejected は受け付けられなかった理由をログに残し、呼び出し元に返すエラーにする。
-func (s *Service) rejected(ctx context.Context, n Notification, err error) error {
+// accepted は受け付けた通知を1件ずつログに残す。
+func (s *Service) accepted(ctx context.Context, ns []Notification) {
+	for _, n := range ns {
+		s.logger.InfoContext(ctx, "通知を受け付けました",
+			slog.String("notificationId", n.NotificationID),
+			slog.String("targetId", n.TargetID),
+		)
+	}
+}
+
+// rejected は受け付けられなかった理由を通知ごとにログに残し、呼び出し元に返すエラーにする。
+func (s *Service) rejected(ctx context.Context, ns []Notification, err error) error {
 	level, st := slog.LevelWarn, (*status.Status)(nil)
 	switch {
 	case errors.Is(err, ErrQueueFull):
@@ -67,12 +104,30 @@ func (s *Service) rejected(ctx context.Context, n Notification, err error) error
 		// 内部の詳細は呼び出し元に返さない
 		level, st = slog.LevelError, status.New(codes.Internal, "failed to accept notification")
 	}
-	s.logger.LogAttrs(ctx, level, "通知を受け付けられませんでした",
-		slog.String("notificationId", n.NotificationID),
-		slog.String("targetId", n.TargetID),
-		slog.String("error", err.Error()),
-	)
+	for _, n := range ns {
+		s.logger.LogAttrs(ctx, level, "通知を受け付けられませんでした",
+			slog.String("notificationId", n.NotificationID),
+			slog.String("targetId", n.TargetID),
+			slog.String("error", err.Error()),
+		)
+	}
 	return st.Err()
+}
+
+// validateBatch は件数と、各通知の必須項目を検証する。
+func validateBatch(req *notificationv1.BatchSendNotificationsRequest) error {
+	switch n := len(req.GetRequests()); {
+	case n == 0:
+		return errors.New("requests is required")
+	case n > MaxBatchSize:
+		return fmt.Errorf("requests must not exceed %d items: %d", MaxBatchSize, n)
+	}
+	for i, r := range req.GetRequests() {
+		if err := validate(r); err != nil {
+			return fmt.Errorf("requests[%d]: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // validate は必須項目を検証する。

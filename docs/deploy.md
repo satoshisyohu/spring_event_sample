@@ -56,8 +56,8 @@ application-api の環境変数は、ワークフローがデプロイのたび�
 | 環境変数 | 値 |
 |---|---|
 | `NOTIFICATION_SENDER` | `grpc` |
-| `NOTIFICATION_GRPC_TARGET` | `<notification-service のホスト>:443` |
-| `NOTIFICATION_GRPC_PLAINTEXT` | `false` |
+| `SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_ADDRESS` | `<notification-service のホスト>:443` |
+| `SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE` | `tls` |
 | `NOTIFICATION_GRPC_AUTH` | `google-id-token` |
 | `NOTIFICATION_GRPC_AUDIENCE` | `https://<notification-service のホスト>` |
 | `NOTIFICATION_GRPC_DEADLINE` | 任意。同じ名前のリポジトリ変数がある場合のみ設定 |
@@ -242,7 +242,7 @@ gcloud logging read "resource.type=\"cloud_run_revision\" AND jsonPayload.traceI
 |---|---|
 | application-api | `コントローラーの処理を開始します` |
 | application-api | `コントローラーの処理を終了します` (処理時間 `durationMs`) |
-| application-api | `通知送信` (gRPC の呼び出しが成功) |
+| application-api | `通知送信` (gRPC の呼び出しが成功。通知ごとに出力) |
 | notification-service | `通知を受け付けました` |
 | notification-service | `通知送信` |
 
@@ -349,6 +349,7 @@ H2 のデータはヒープに増え続けます。ヒープが不足すると J
 | 容量 | 100 件。件数だけの制限で、バイト数の上限はない |
 | 送信 | 2 並行。1 件のタイムアウトは 5 秒。失敗してもログに残すだけで、再送しない |
 | 満杯の場合 | 受け付けずに `RESOURCE_EXHAUSTED` を返す。application-api は再送しない |
+| まとめて受け付ける場合 (`BatchSendNotifications`) | 1 回で 100 件まで。空きが足りない場合は 1 件も追加せずに `RESOURCE_EXHAUSTED` を返す |
 | 停止中の場合 | 受け付けを止めた後は `UNAVAILABLE` を返す |
 | 停止 (SIGTERM) | 処理中の gRPC を最大 3 秒待つ。キューの送信は SIGTERM から 8.5 秒で打ち切り (3 秒を含む)、その後の待ちは最大 0.5 秒 |
 
@@ -358,7 +359,7 @@ H2 のデータはヒープに増え続けます。ヒープが不足すると J
 |---|---|
 | `通知を受け付けました` | キューに追加した (送信はまだ) |
 | `通知送信` | 仮実装の送信を実行した |
-| `通知を受け付けられませんでした` | 満杯や停止中などで受け付けなかった |
+| `通知を受け付けられませんでした` | 満杯や停止中などで受け付けなかった。まとめて受け付ける場合も、通知ごとに出力する |
 | `通知の送信に失敗しました` | 受け付けた後の送信に失敗した |
 | `停止までに送りきれなかった通知があります` / `通知を送りきれませんでした` | 停止で打ち切った。件数と、通知ごとの状態 (`queued` / `sending`) を出力する。`sending` は送信できた可能性もある |
 | `通知の送信を停止しました` (`unsentCount` が 0) | 停止までに未送信がなくなった |

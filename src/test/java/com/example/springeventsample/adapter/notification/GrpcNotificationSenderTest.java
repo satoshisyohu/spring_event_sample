@@ -1,16 +1,13 @@
 package com.example.springeventsample.adapter.notification;
 
+import com.example.springeventsample.adapter.notification.v1.BatchSendNotificationsRequest;
+import com.example.springeventsample.adapter.notification.v1.NotificationServiceGrpc;
+import com.example.springeventsample.adapter.notification.v1.SendNotificationRequest;
 import com.example.springeventsample.notification.Notification;
 import com.example.springeventsample.notification.NotificationId;
 import com.google.auth.oauth2.IdToken;
 import com.google.auth.oauth2.IdTokenProvider;
-import io.grpc.CallOptions;
-import io.grpc.Channel;
-import io.grpc.ClientCall;
-import io.grpc.ClientInterceptor;
-import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
-import io.grpc.MethodDescriptor;
 import io.grpc.Server;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
@@ -37,6 +34,7 @@ import java.util.TimeZone;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -77,18 +75,22 @@ class GrpcNotificationSenderTest {
     }
 
     @Test
-    void 通知の内容をリクエストに変換して送る() {
+    void 複数の通知を1回の呼び出しでまとめて送る() {
         var defaultTimeZone = TimeZone.getDefault();
         // UTC以外にして、システムのタイムゾーンで変換することを確認する
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"));
         try (var sender = sender(Duration.ofSeconds(5))) {
-            sender.send(new Notification(NotificationId.APPLICATION_REJECTED, "42",
-                    Map.of("appliedAt", "2026-01-02T09:00", "name", "テスト"),
-                    LocalDateTime.of(2026, 1, 2, 9, 0, 0, 123_456_789)));
+            sender.send(List.of(
+                    new Notification(NotificationId.APPLICATION_REJECTED, "42",
+                            Map.of("appliedAt", "2026-01-02T09:00", "name", "テスト"),
+                            LocalDateTime.of(2026, 1, 2, 9, 0, 0, 123_456_789)),
+                    notification("43")));
         } finally {
             TimeZone.setDefault(defaultTimeZone);
         }
 
+        assertEquals(1, service.batches.size());
+        assertEquals(List.of("42", "43"), targetIds(service.requests));
         var request = service.requests.get(0);
         assertEquals("APPLICATION_REJECTED", request.getNotificationId());
         assertEquals("42", request.getTargetId());
@@ -101,11 +103,56 @@ class GrpcNotificationSenderTest {
     }
 
     @Test
+    void 空の場合は呼び出さない() {
+        try (var sender = sender(Duration.ofSeconds(5))) {
+            sender.send(List.of());
+        }
+
+        assertEquals(List.of(), service.batches);
+    }
+
+    @Test
+    void 上限の件数を超える場合は分けて送る() {
+        var notifications = notifications(GrpcNotificationSender.MAX_BATCH_SIZE * 2 + 1);
+
+        try (var sender = sender(Duration.ofSeconds(5))) {
+            sender.send(notifications);
+        }
+
+        assertEquals(List.of(GrpcNotificationSender.MAX_BATCH_SIZE, GrpcNotificationSender.MAX_BATCH_SIZE, 1),
+                service.batches.stream().map(BatchSendNotificationsRequest::getRequestsCount).toList());
+        assertEquals(notifications.stream().map(Notification::targetId).toList(), targetIds(service.requests));
+    }
+
+    @Test
+    void 分けて送る場合は一部が失敗しても残りを送り最初の失敗を送出する() {
+        var calls = new AtomicInteger();
+        service.behavior = responseObserver -> {
+            switch (calls.incrementAndGet()) {
+                case 1 -> responseObserver.onError(Status.UNAVAILABLE.asRuntimeException());
+                case 2 -> FakeNotificationService.succeed(responseObserver);
+                default -> responseObserver.onError(Status.RESOURCE_EXHAUSTED.asRuntimeException());
+            }
+        };
+
+        try (var sender = sender(Duration.ofSeconds(5))) {
+            var e = assertThrows(StatusRuntimeException.class,
+                    () -> sender.send(notifications(GrpcNotificationSender.MAX_BATCH_SIZE * 2 + 1)));
+
+            assertEquals(Status.Code.UNAVAILABLE, e.getStatus().getCode());
+            assertEquals(1, e.getSuppressed().length);
+            assertEquals(Status.Code.RESOURCE_EXHAUSTED,
+                    ((StatusRuntimeException) e.getSuppressed()[0]).getStatus().getCode());
+        }
+        assertEquals(3, service.batches.size());
+    }
+
+    @Test
     void 呼び出しのたびに期限を設定する() throws InterruptedException {
         try (var sender = sender(Duration.ofSeconds(5))) {
-            sender.send(notification());
+            sender.send(List.of(notification("1")));
             Thread.sleep(300);
-            sender.send(notification());
+            sender.send(List.of(notification("1")));
         }
 
         // 2回目も残り時間が減っていない
@@ -120,7 +167,7 @@ class GrpcNotificationSenderTest {
         };
 
         try (var sender = sender(Duration.ofMillis(200))) {
-            var e = assertThrows(StatusRuntimeException.class, () -> sender.send(notification()));
+            var e = assertThrows(StatusRuntimeException.class, () -> sender.send(List.of(notification("1"))));
 
             assertEquals(Status.Code.DEADLINE_EXCEEDED, e.getStatus().getCode());
         }
@@ -132,19 +179,19 @@ class GrpcNotificationSenderTest {
                 Status.UNAVAILABLE.withDescription("テスト用のエラー").asRuntimeException());
 
         try (var sender = sender(Duration.ofSeconds(5))) {
-            var e = assertThrows(StatusRuntimeException.class, () -> sender.send(notification()));
+            var e = assertThrows(StatusRuntimeException.class, () -> sender.send(List.of(notification("1"))));
 
             assertEquals(Status.Code.UNAVAILABLE, e.getStatus().getCode());
             assertEquals("テスト用のエラー", e.getStatus().getDescription());
         }
-        assertEquals(1, service.requests.size());
+        assertEquals(1, service.batches.size());
     }
 
     @Test
     void 閉じるとチャネルが終了する() {
         var channel = InProcessChannelBuilder.forName(serverName).build();
 
-        new GrpcNotificationSender(channel, Duration.ofSeconds(5)).close();
+        new GrpcNotificationSender(NotificationServiceGrpc.newBlockingStub(channel), Duration.ofSeconds(5)).close();
 
         assertTrue(channel.isTerminated());
     }
@@ -159,19 +206,14 @@ class GrpcNotificationSenderTest {
             audiences.add(audience);
             return IdToken.create(token);
         };
-        var callCredentials = GrpcNotificationConfig.idTokenCallCredentials(provider, "https://notification.example");
-        var attachCredentials = new ClientInterceptor() {
-            @Override
-            public <Q, R> ClientCall<Q, R> interceptCall(
-                    MethodDescriptor<Q, R> method, CallOptions callOptions, Channel next) {
-                return next.newCall(method, callOptions.withCallCredentials(callCredentials));
-            }
-        };
-        ManagedChannel channel = InProcessChannelBuilder.forName(serverName).intercept(attachCredentials).build();
+        // GrpcNotificationConfig と同じく、スタブに認証情報を設定する
+        var stub = NotificationServiceGrpc.newBlockingStub(InProcessChannelBuilder.forName(serverName).build())
+                .withCallCredentials(GrpcNotificationConfig.idTokenCallCredentials(
+                        provider, "https://notification.example"));
 
-        try (var sender = new GrpcNotificationSender(channel, Duration.ofSeconds(5))) {
-            sender.send(notification());
-            sender.send(notification());
+        try (var sender = new GrpcNotificationSender(stub, Duration.ofSeconds(5))) {
+            sender.send(List.of(notification("1")));
+            sender.send(List.of(notification("1")));
         }
 
         assertEquals(List.of("Bearer " + token, "Bearer " + token), authorizationHeaders);
@@ -180,12 +222,21 @@ class GrpcNotificationSenderTest {
     }
 
     private GrpcNotificationSender sender(Duration deadline) {
-        return new GrpcNotificationSender(InProcessChannelBuilder.forName(serverName).build(), deadline);
+        return new GrpcNotificationSender(
+                NotificationServiceGrpc.newBlockingStub(InProcessChannelBuilder.forName(serverName).build()), deadline);
     }
 
-    private static Notification notification() {
-        return new Notification(NotificationId.APPLICATION_ACCEPTED, "1", Map.of(),
+    private static Notification notification(String targetId) {
+        return new Notification(NotificationId.APPLICATION_ACCEPTED, targetId, Map.of(),
                 LocalDateTime.of(2026, 1, 1, 0, 0));
+    }
+
+    private static List<Notification> notifications(int count) {
+        return IntStream.range(0, count).mapToObj(i -> notification(String.valueOf(i))).toList();
+    }
+
+    private static List<String> targetIds(List<SendNotificationRequest> requests) {
+        return requests.stream().map(SendNotificationRequest::getTargetId).toList();
     }
 
     // 署名は検証されないため、期限だけを持つ形式上のJWTを作る

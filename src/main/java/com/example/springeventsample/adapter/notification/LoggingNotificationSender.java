@@ -6,6 +6,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
  * 仮実装: 通知内容をログに出力する。notification.sender を指定しない場合に使う
  */
@@ -15,9 +17,10 @@ import org.springframework.stereotype.Component;
 public class LoggingNotificationSender implements NotificationSender {
 
     @Override
-    public void send(Notification notification) {
-        log.info("通知送信 notificationId={}, targetId={}, variables={}, occurredAt={}",
-                notification.notificationId(), notification.targetId(),
-                notification.variables(), notification.occurredAt());
+    public void send(List<Notification> notifications) {
+        notifications.forEach(notification ->
+                log.info("通知送信 notificationId={}, targetId={}, variables={}, occurredAt={}",
+                        notification.notificationId(), notification.targetId(),
+                        notification.variables(), notification.occurredAt()));
     }
 }

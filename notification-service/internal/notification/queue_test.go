@@ -177,3 +177,68 @@ func TestMemoryQueueConcurrentEnqueueAndClose(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoryQueueEnqueueAll(t *testing.T) {
+	tests := []struct {
+		name     string
+		capacity int
+		queued   int
+		closed   bool
+		wantErr  error
+		wantRest []notification.Notification
+	}{
+		{name: "空きがちょうど足りる", capacity: 3, queued: 1,
+			wantRest: []notification.Notification{item(0), item(100), item(101)}},
+		{name: "空きが足りない場合は1件も追加しない", capacity: 3, queued: 2, wantErr: notification.ErrQueueFull,
+			wantRest: []notification.Notification{item(0), item(1)}},
+		{name: "停止中", capacity: 3, closed: true, wantErr: notification.ErrQueueClosed},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			q := notification.NewMemoryQueue(tt.capacity)
+			for i := range tt.queued {
+				if err := q.Enqueue(context.Background(), item(i)); err != nil {
+					t.Fatalf("Enqueue: %v", err)
+				}
+			}
+			if tt.closed {
+				if err := q.Close(); err != nil {
+					t.Fatalf("Close: %v", err)
+				}
+			}
+
+			err := q.EnqueueAll(context.Background(), []notification.Notification{item(100), item(101)})
+
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("err = %v, want %v", err, tt.wantErr)
+			}
+			rest, err := q.Discard()
+			if err != nil || !reflect.DeepEqual(rest, tt.wantRest) {
+				t.Errorf("Discard = %+v, %v, want %+v", rest, err, tt.wantRest)
+			}
+		})
+	}
+}
+
+func TestMemoryQueueEnqueueAllCopiesVariables(t *testing.T) {
+	q := notification.NewMemoryQueue(2)
+	variables := map[string]string{"key": "before"}
+	ns := []notification.Notification{{Variables: variables}, {Variables: variables}}
+	if err := q.EnqueueAll(context.Background(), ns); err != nil {
+		t.Fatalf("EnqueueAll: %v", err)
+	}
+
+	variables["key"] = "after"
+	ns[0].TargetID = "changed"
+
+	rest, err := q.Discard()
+	if err != nil || len(rest) != 2 {
+		t.Fatalf("Discard = %+v, %v", rest, err)
+	}
+	for _, got := range rest {
+		if got.TargetID != "" || !reflect.DeepEqual(got.Variables, map[string]string{"key": "before"}) {
+			t.Errorf("got = %+v, want 追加した時点の内容", got)
+		}
+	}
+}

@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class NotificationEventListenerTest {
@@ -20,14 +21,17 @@ class NotificationEventListenerTest {
     private record OtherEvent() implements DomainEvent {
     }
 
-    private final List<Notification> sent = new ArrayList<>();
+    // 送信の呼び出しごとの通知
+    private final List<List<Notification>> sent = new ArrayList<>();
+
+    private NotificationSender sender = sent::add;
 
     @Test
-    void 同じイベントの定義が複数あれば複数通知する() {
+    void 同じイベントの定義が複数あれば1回の送信でまとめて通知する() {
         listener(policy(() -> Optional.of(notification("1"))), policy(() -> Optional.of(notification("2"))))
                 .handle(new TargetEvent());
 
-        assertEquals(List.of(notification("1"), notification("2")), sent);
+        assertEquals(List.of(List.of(notification("1"), notification("2"))), sent);
     }
 
     @Test
@@ -51,11 +55,20 @@ class NotificationEventListenerTest {
         }), policy(() -> Optional.of(notification("2"))))
                 .handle(new TargetEvent());
 
-        assertEquals(List.of(notification("2")), sent);
+        assertEquals(List.of(List.of(notification("2"))), sent);
+    }
+
+    @Test
+    void 送信に失敗しても例外を送出しない() {
+        sender = notifications -> {
+            throw new IllegalStateException("テスト用の送信失敗");
+        };
+
+        assertDoesNotThrow(() -> listener(policy(() -> Optional.of(notification("1")))).handle(new TargetEvent()));
     }
 
     private NotificationEventListener listener(NotificationPolicy<?>... policies) {
-        return new NotificationEventListener(List.of(policies), sent::add);
+        return new NotificationEventListener(List.of(policies), sender);
     }
 
     private static NotificationPolicy<TargetEvent> policy(Supplier<Optional<Notification>> result) {

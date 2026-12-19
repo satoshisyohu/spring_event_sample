@@ -1,17 +1,11 @@
 package com.example.springeventsample.adapter.notification;
 
+import com.example.springeventsample.adapter.notification.v1.NotificationServiceGrpc;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.auth.oauth2.IdTokenCredentials;
 import com.google.auth.oauth2.IdTokenProvider;
 import io.grpc.CallCredentials;
-import io.grpc.ChannelCredentials;
-import io.grpc.CompositeChannelCredentials;
-import io.grpc.Grpc;
-import io.grpc.InsecureChannelCredentials;
-import io.grpc.TlsChannelCredentials;
 import io.grpc.auth.MoreCallCredentials;
-import io.micrometer.core.instrument.binder.grpc.ObservationGrpcClientInterceptor;
-import io.micrometer.observation.ObservationRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
@@ -19,6 +13,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.grpc.autoconfigure.client.GrpcClientProperties;
+import org.springframework.grpc.client.GrpcChannelFactory;
+import org.springframework.grpc.client.ImportGrpcClients;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,51 +23,58 @@ import java.util.function.Supplier;
 
 /**
  * notification.sender=grpc の場合に、gRPCで通知を送る
+ * <p>
+ * スタブは {@link ImportGrpcClients} で作る。チャネルの設定 (接続先、TLS) は
+ * spring.grpc.client.channels.notification で指定する。トレース情報 (traceparent) は、
+ * Spring gRPC が登録する ObservationGrpcClientInterceptor が、呼び出しのメタデータで引き継ぐ
  */
 @Slf4j
 @Configuration
 @ConditionalOnProperty(name = "notification.sender", havingValue = "grpc")
+@ImportGrpcClients(target = NotificationProperties.CHANNEL_NAME,
+        types = NotificationServiceGrpc.NotificationServiceBlockingStub.class)
 public class GrpcNotificationConfig {
 
     private static final String SENDER_BEAN_NAME = "grpcNotificationSender";
 
     @Bean(SENDER_BEAN_NAME)
     GrpcNotificationSender grpcNotificationSender(NotificationProperties properties,
-                                                  ObjectProvider<IdTokenProviderLoader> idTokenProviderLoader,
-                                                  ObjectProvider<ObservationRegistry> observationRegistry) {
+                                                  GrpcClientProperties clientProperties,
+                                                  ObjectProvider<NotificationServiceGrpc.NotificationServiceBlockingStub> stubProvider,
+                                                  ObjectProvider<IdTokenProviderLoader> idTokenProviderLoader) {
         var grpc = properties.grpc();
-        grpc.validate();
+        var channel = clientProperties.getChannel(NotificationProperties.CHANNEL_NAME);
+        grpc.validate(channel);
 
-        ChannelCredentials credentials = grpc.plaintext()
-                ? InsecureChannelCredentials.create()
-                : TlsChannelCredentials.create();
+        // スタブを作るとチャネルも作られるため、設定を検証してから取得する
+        var stub = stubProvider.getObject();
         if (grpc.auth() == NotificationProperties.AuthType.GOOGLE_ID_TOKEN) {
             var loader = idTokenProviderLoader.getIfAvailable(
                     () -> GrpcNotificationConfig::applicationDefaultIdTokenProvider);
-            credentials = CompositeChannelCredentials.create(
-                    credentials, idTokenCallCredentials(loader.get(), grpc.audience()));
+            stub = stub.withCallCredentials(idTokenCallCredentials(loader.get(), grpc.audience()));
         }
 
-        log.info("通知をgRPCで送信します target={}, plaintext={}, auth={}, deadline={}",
-                grpc.target(), grpc.plaintext(), grpc.auth(), grpc.deadline());
+        log.info("通知をgRPCで送信します address={}, tls={}, auth={}, deadline={}",
+                channel.getAddress(), NotificationProperties.Grpc.usesTls(channel), grpc.auth(), grpc.deadline());
 
-        var channel = Grpc.newChannelBuilder(grpc.target(), credentials)
-                // 呼び出しのメタデータ (traceparent) で、トレース情報を引き継ぐ
-                .intercept(new ObservationGrpcClientInterceptor(
-                        observationRegistry.getIfAvailable(() -> ObservationRegistry.NOOP)))
-                .build();
-        return new GrpcNotificationSender(channel, grpc.deadline());
+        return new GrpcNotificationSender(stub, grpc.deadline());
     }
 
     /**
      * 停止時は、非同期の通知を実行するスレッドプールを破棄 (完了を待機) してから、チャネルを閉じる
      * <p>
-     * 「スレッドプールは送信Beanに依存する」と登録すると、Springは依存する側を先に破棄する
+     * 「スレッドプールは送信Beanとチャネルの生成元に依存する」と登録すると、Springは依存する側を先に破棄する。
+     * チャネルは送信Beanが閉じるが、生成元 ({@link GrpcChannelFactory}) も破棄時にチャネルを閉じるため、両方を登録する
      */
     @Bean
     static BeanFactoryPostProcessor grpcNotificationShutdownOrder() {
-        return beanFactory -> beanFactory.registerDependentBean(
-                SENDER_BEAN_NAME, TaskExecutionAutoConfiguration.APPLICATION_TASK_EXECUTOR_BEAN_NAME);
+        return beanFactory -> {
+            var executor = TaskExecutionAutoConfiguration.APPLICATION_TASK_EXECUTOR_BEAN_NAME;
+            beanFactory.registerDependentBean(SENDER_BEAN_NAME, executor);
+            for (var channelFactory : beanFactory.getBeanNamesForType(GrpcChannelFactory.class, true, false)) {
+                beanFactory.registerDependentBean(channelFactory, executor);
+            }
+        };
     }
 
     /**

@@ -40,6 +40,14 @@ func (f *fakeQueue) Enqueue(_ context.Context, n notification.Notification) erro
 	return nil
 }
 
+func (f *fakeQueue) EnqueueAll(_ context.Context, ns []notification.Notification) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.queued = append(f.queued, ns...)
+	return nil
+}
+
 // newClient はプロセス内 (bufconn) でサービスを起動し、接続したクライアントを返す。
 func newClient(t *testing.T, queue notification.Queue) notificationv1.NotificationServiceClient {
 	t.Helper()
@@ -201,6 +209,123 @@ func TestSendNotification(t *testing.T) {
 				t.Errorf("queued = %+v, want %+v", queue.queued, tt.wantQueued)
 			}
 		})
+	}
+}
+
+func TestBatchSendNotifications(t *testing.T) {
+	want := func(targetID string) notification.Notification {
+		return notification.Notification{
+			NotificationID: "APPLICATION_ACCEPTED",
+			TargetID:       targetID,
+			Variables:      map[string]string{"appliedAt": "2026-01-02T12:04:05"},
+			OccurredAt:     occurredAt,
+		}
+	}
+	withTarget := func(targetID string) *notificationv1.SendNotificationRequest {
+		return validRequest(func(r *notificationv1.SendNotificationRequest) { r.TargetId = targetID })
+	}
+	batch := func(reqs ...*notificationv1.SendNotificationRequest) *notificationv1.BatchSendNotificationsRequest {
+		return &notificationv1.BatchSendNotificationsRequest{Requests: reqs}
+	}
+	maxRequests := make([]*notificationv1.SendNotificationRequest, notification.MaxBatchSize)
+	maxQueued := make([]notification.Notification, notification.MaxBatchSize)
+	for i := range maxRequests {
+		maxRequests[i] = withTarget(fmt.Sprint(i))
+		maxQueued[i] = want(fmt.Sprint(i))
+	}
+
+	tests := []struct {
+		name        string
+		req         *notificationv1.BatchSendNotificationsRequest
+		queueErr    error
+		wantCode    codes.Code
+		wantMessage string
+		wantQueued  []notification.Notification
+	}{
+		{
+			name:       "順番どおりに受け付ける",
+			req:        batch(withTarget("1"), withTarget("2")),
+			wantCode:   codes.OK,
+			wantQueued: []notification.Notification{want("1"), want("2")},
+		},
+		{
+			name:       "上限の件数まで受け付ける",
+			req:        batch(maxRequests...),
+			wantCode:   codes.OK,
+			wantQueued: maxQueued,
+		},
+		{
+			name:        "上限を超える",
+			req:         batch(append(maxRequests, withTarget("over"))...),
+			wantCode:    codes.InvalidArgument,
+			wantMessage: fmt.Sprintf("requests must not exceed %d items: %d", notification.MaxBatchSize, notification.MaxBatchSize+1),
+		},
+		{
+			name:        "空のリクエスト",
+			req:         batch(),
+			wantCode:    codes.InvalidArgument,
+			wantMessage: "requests is required",
+		},
+		{
+			name: "1件でも不正なら1件も受け付けない",
+			req: batch(withTarget("1"), validRequest(func(r *notificationv1.SendNotificationRequest) {
+				r.OccurredAt = nil
+			})),
+			wantCode:    codes.InvalidArgument,
+			wantMessage: "requests[1]: occurred_at is required",
+		},
+		{
+			name:        "キューが満杯",
+			req:         batch(withTarget("1"), withTarget("2")),
+			queueErr:    notification.ErrQueueFull,
+			wantCode:    codes.ResourceExhausted,
+			wantMessage: "notification queue is full",
+		},
+		{
+			name:        "停止中",
+			req:         batch(withTarget("1")),
+			queueErr:    notification.ErrQueueClosed,
+			wantCode:    codes.Unavailable,
+			wantMessage: "service is shutting down",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			queue := &fakeQueue{err: tt.queueErr}
+			client := newClient(t, queue)
+
+			_, err := client.BatchSendNotifications(testContext(t), tt.req)
+
+			st := status.Convert(err)
+			if st.Code() != tt.wantCode || st.Message() != tt.wantMessage {
+				t.Errorf("status = (%v, %q), want (%v, %q)", st.Code(), st.Message(), tt.wantCode, tt.wantMessage)
+			}
+			if !reflect.DeepEqual(queue.queued, tt.wantQueued) {
+				t.Errorf("queued = %+v, want %+v", queue.queued, tt.wantQueued)
+			}
+		})
+	}
+}
+
+// キューの空きが足りない場合は、一部だけを受け付けない。
+func TestBatchSendNotificationsIsAllOrNothing(t *testing.T) {
+	queue := notification.NewMemoryQueue(2)
+	client := newClient(t, queue)
+	req := &notificationv1.BatchSendNotificationsRequest{
+		Requests: []*notificationv1.SendNotificationRequest{validRequest(nil), validRequest(nil)},
+	}
+	if _, err := client.SendNotification(testContext(t), validRequest(nil)); err != nil {
+		t.Fatalf("SendNotification: %v", err)
+	}
+
+	_, err := client.BatchSendNotifications(testContext(t), req)
+
+	if code := status.Code(err); code != codes.ResourceExhausted {
+		t.Fatalf("code = %v, want ResourceExhausted", code)
+	}
+	if rest, err := queue.Discard(); err != nil || len(rest) != 1 {
+		t.Errorf("Discard = %d件, %v, want 1件", len(rest), err)
 	}
 }
 

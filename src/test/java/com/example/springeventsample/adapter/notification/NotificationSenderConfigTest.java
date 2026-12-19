@@ -5,9 +5,16 @@ import com.google.auth.oauth2.IdTokenProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.ssl.SslAutoConfiguration;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.grpc.autoconfigure.client.GrpcClientAutoConfiguration;
+import org.springframework.grpc.autoconfigure.client.GrpcClientProperties;
+import org.springframework.grpc.client.NegotiationType;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -20,8 +27,13 @@ class NotificationSenderConfigTest {
 
     private final AtomicInteger loadCount = new AtomicInteger();
 
-    // 実際の認証情報は読み込まない
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
+            // application.yml の既定値も読み込む
+            .withInitializer(new ConfigDataApplicationContextInitializer())
+            .withConfiguration(AutoConfigurations.of(SslAutoConfiguration.class, GrpcClientAutoConfiguration.class))
+            // テストのクラスパスにある grpc-inprocess の生成元は使わない
+            .withPropertyValues("spring.grpc.client.inprocess.enabled=false")
+            // 実際の認証情報は読み込まない
             .withBean(GrpcNotificationConfig.IdTokenProviderLoader.class, () -> () -> {
                 loadCount.incrementAndGet();
                 IdTokenProvider provider = (audience, options) -> {
@@ -52,9 +64,11 @@ class NotificationSenderConfigTest {
             assertThat(context).hasSingleBean(NotificationSender.class);
             assertThat(context).hasSingleBean(GrpcNotificationSender.class);
 
+            var channel = notificationChannel(context);
+            assertThat(channel.getAddress()).isEqualTo("localhost:8081");
+            // TLS を既定にする
+            assertThat(channel.getNegotiationType()).isEqualTo(NegotiationType.TLS);
             var grpc = context.getBean(NotificationProperties.class).grpc();
-            assertThat(grpc.target()).isEqualTo("localhost:8081");
-            assertThat(grpc.plaintext()).isFalse();
             assertThat(grpc.auth()).isEqualTo(NotificationProperties.AuthType.NONE);
             assertThat(grpc.deadline()).isEqualTo(Duration.ofSeconds(10));
             assertThat(loadCount).hasValue(0);
@@ -65,30 +79,39 @@ class NotificationSenderConfigTest {
     void CloudRunの環境変数で設定できる() {
         Map<String, Object> variables = new HashMap<>(Map.of(
                 "NOTIFICATION_SENDER", "grpc",
-                "NOTIFICATION_GRPC_TARGET", "notification.example:443",
-                "NOTIFICATION_GRPC_PLAINTEXT", "false",
+                "SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_ADDRESS", "notification.example:443",
+                "SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE", "tls",
                 "NOTIFICATION_GRPC_AUTH", "google-id-token",
                 "NOTIFICATION_GRPC_AUDIENCE", "https://notification.example",
                 "NOTIFICATION_GRPC_DEADLINE", "15s"));
 
-        runner.withInitializer(context -> context.getEnvironment().getPropertySources().replace(
-                        StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
-                        new SystemEnvironmentPropertySource(
-                                StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, variables)))
+        withEnvironmentVariables(variables).run(context -> {
+            assertThat(context).hasSingleBean(GrpcNotificationSender.class);
+            var channel = notificationChannel(context);
+            assertThat(channel.getAddress()).isEqualTo("notification.example:443");
+            assertThat(channel.getNegotiationType()).isEqualTo(NegotiationType.TLS);
+            assertThat(context.getBean(NotificationProperties.class).grpc()).isEqualTo(
+                    new NotificationProperties.Grpc(NotificationProperties.AuthType.GOOGLE_ID_TOKEN,
+                            "https://notification.example", Duration.ofSeconds(15)));
+            assertThat(loadCount).hasValue(1);
+        });
+    }
+
+    @Test
+    void 手元では環境変数でTLSを使わない設定にできる() {
+        withEnvironmentVariables(Map.of(
+                "NOTIFICATION_SENDER", "grpc",
+                "SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE", "plaintext"))
                 .run(context -> {
                     assertThat(context).hasSingleBean(GrpcNotificationSender.class);
-                    assertThat(context.getBean(NotificationProperties.class).grpc()).isEqualTo(
-                            new NotificationProperties.Grpc("notification.example:443", false,
-                                    NotificationProperties.AuthType.GOOGLE_ID_TOKEN,
-                                    "https://notification.example", Duration.ofSeconds(15)));
-                    assertThat(loadCount).hasValue(1);
+                    assertThat(NotificationProperties.Grpc.usesTls(notificationChannel(context))).isFalse();
                 });
     }
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-            notification.grpc.target=                       | notification.grpc.target
-            notification.grpc.target=https://example.com    | notification.grpc.target
+            spring.grpc.client.channels.notification.address=                       | spring.grpc.client.channels.notification.address
+            spring.grpc.client.channels.notification.address=https://example.com    | spring.grpc.client.channels.notification.address
             notification.grpc.deadline=0s                   | notification.grpc.deadline
             notification.grpc.deadline=-1s                  | notification.grpc.deadline
             """)
@@ -100,13 +123,14 @@ class NotificationSenderConfigTest {
     }
 
     @Test
-    void IDトークン認証はplaintextと併用できない() {
+    void IDトークン認証はTLSが必要() {
         runner.withPropertyValues("notification.sender=grpc", "notification.grpc.auth=google-id-token",
                         "notification.grpc.audience=https://notification.example",
-                        "notification.grpc.plaintext=true")
+                        "spring.grpc.client.channels.notification.negotiation-type=plaintext")
                 .run(context -> {
                     assertThat(context).hasFailed();
-                    assertThat(context.getStartupFailure()).rootCause().hasMessageContaining("併用できません");
+                    assertThat(context.getStartupFailure()).rootCause().hasMessageContaining("TLS が必要です");
+                    assertThat(loadCount).hasValue(0);
                 });
     }
 
@@ -121,10 +145,22 @@ class NotificationSenderConfigTest {
                 });
     }
 
+    private ApplicationContextRunner withEnvironmentVariables(Map<String, Object> variables) {
+        return runner.withInitializer(context -> context.getEnvironment().getPropertySources().replace(
+                StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+                new SystemEnvironmentPropertySource(
+                        StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, variables)));
+    }
+
+    private static GrpcClientProperties.ChannelConfig notificationChannel(ApplicationContext context) {
+        return context.getBean(GrpcClientProperties.class).getChannel(NotificationProperties.CHANNEL_NAME);
+    }
+
     @ParameterizedTest
     @CsvSource({
             "notification.sender=grcp, notification.sender",
-            "notification.grpc.auth=unknown, notification.grpc.auth"
+            "notification.grpc.auth=unknown, notification.grpc.auth",
+            "spring.grpc.client.channels.notification.negotiation-type=unknown, negotiation-type"
     })
     void 未定義の値を指定すると起動に失敗する(String property, String name) {
         runner.withPropertyValues("notification.sender=grpc", property).run(context -> {

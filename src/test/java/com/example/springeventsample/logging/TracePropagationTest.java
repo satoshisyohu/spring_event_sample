@@ -3,9 +3,9 @@ package com.example.springeventsample.logging;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.AppenderBase;
+import com.example.springeventsample.adapter.notification.v1.BatchSendNotificationsRequest;
+import com.example.springeventsample.adapter.notification.v1.BatchSendNotificationsResponse;
 import com.example.springeventsample.adapter.notification.v1.NotificationServiceGrpc;
-import com.example.springeventsample.adapter.notification.v1.SendNotificationRequest;
-import com.example.springeventsample.adapter.notification.v1.SendNotificationResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,9 +52,9 @@ class TracePropagationTest {
         var received = new LinkedBlockingQueue<String>();
         var service = new NotificationServiceGrpc.NotificationServiceImplBase() {
             @Override
-            public void sendNotification(SendNotificationRequest request,
-                                         StreamObserver<SendNotificationResponse> responseObserver) {
-                responseObserver.onNext(SendNotificationResponse.getDefaultInstance());
+            public void batchSendNotifications(BatchSendNotificationsRequest request,
+                                               StreamObserver<BatchSendNotificationsResponse> responseObserver) {
+                responseObserver.onNext(BatchSendNotificationsResponse.getDefaultInstance());
                 responseObserver.onCompleted();
             }
         };
@@ -79,8 +79,8 @@ class TracePropagationTest {
                             // 非同期の処理で同じスレッドを使い回し、前のトレース情報が残らないことも確認する
                             "--spring.task.execution.pool.core-size=1",
                             "--notification.sender=grpc",
-                            "--notification.grpc.target=localhost:" + server.getPort(),
-                            "--notification.grpc.plaintext=true");
+                            "--spring.grpc.client.channels.notification.address=localhost:" + server.getPort(),
+                            "--spring.grpc.client.channels.notification.negotiation-type=plaintext");
             var logs = new JsonLogAppender();
             var rootLogger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
             logs.setContext(rootLogger.getLoggerContext());
