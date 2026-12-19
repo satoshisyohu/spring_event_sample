@@ -125,6 +125,13 @@ NOTIFICATION_SENDER=grpc SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYP
 
 gRPC のクライアントは、Spring gRPC の `@ImportGrpcClients` で作ります (`GrpcNotificationConfig`)。接続先と TLS は、Spring gRPC のチャネルの設定 (`spring.grpc.client.channels.notification`) で指定します。Spring gRPC のその他の設定 (keep-alive など) も、同じ場所で指定できます。
 
+通知サービスへの呼び出しは、`GrpcCallLoggingInterceptor` がメソッド、ステータス、所要時間をログに出力します。インターセプターの適用範囲は、次のように使い分けます。
+
+| 適用範囲 | 方法 |
+|---|---|
+| 特定のチャネルだけ | `GrpcChannelBuilderCustomizer` の Bean で、チャネル名を判定して `builder.intercept(...)` を呼ぶ (`GrpcNotificationConfig` が例) |
+| すべてのチャネル | `ClientInterceptor` の Bean に `@GlobalClientInterceptor` を付ける |
+
 接続仕様は [proto/notification/v1/notification.proto](proto/notification/v1/notification.proto) です。Java のコードはビルド時に生成します。Go の生成コードはリポジトリに含めているため、`.proto` を変更した場合は `notification-service` で `make generate` を実行してください (`protoc` が必要です)。
 
 ### データの確認
