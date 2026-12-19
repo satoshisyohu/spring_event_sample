@@ -203,8 +203,9 @@ jobs:
         run: |
           env_vars=(
             "NOTIFICATION_SENDER=grpc"
-            "NOTIFICATION_GRPC_TARGET=${NOTIFICATION_HOST}:443"
-            "NOTIFICATION_GRPC_PLAINTEXT=false"
+            # 接続先と TLS は、Spring gRPC のチャネルの設定 (spring.grpc.client.channels.notification) で指定する
+            "SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_ADDRESS=${NOTIFICATION_HOST}:443"
+            "SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE=tls"
             "NOTIFICATION_GRPC_AUTH=google-id-token"
             "NOTIFICATION_GRPC_AUDIENCE=${NOTIFICATION_URL}"
             "SPRING_H2_CONSOLE_ENABLED=false"

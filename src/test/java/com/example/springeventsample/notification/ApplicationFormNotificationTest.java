@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -55,11 +56,12 @@ class ApplicationFormNotificationTest {
         var response = service.apply();
 
         var appliedAt = repository.findById(response.getApplicationId()).orElseThrow().getAppliedAt();
-        verify(notificationSender, timeout(3000)).send(argThat(notification ->
-                matches(notification, response)
-                        && notification.notificationId() == expected
+        verify(notificationSender, timeout(3000)).send(argThat(notifications ->
+                matches(notifications, response)
+                        && notifications.get(0).notificationId() == expected
                         // DBは日時の精度がマイクロ秒に丸められるため、丸め誤差を許容する
-                        && Duration.between(appliedAt, LocalDateTime.parse(notification.variables().get("appliedAt")))
+                        && Duration.between(appliedAt,
+                                LocalDateTime.parse(notifications.get(0).variables().get("appliedAt")))
                         .abs().compareTo(Duration.ofNanos(1000)) <= 0));
     }
 
@@ -69,13 +71,13 @@ class ApplicationFormNotificationTest {
         var sendingThread = new CompletableFuture<String>();
         var committed = new CompletableFuture<Boolean>();
         doAnswer(invocation -> {
-            Notification notification = invocation.getArgument(0);
+            List<Notification> notifications = invocation.getArgument(0);
             // 別スレッドから参照できればコミット済み
-            committed.complete(repository.existsById(Long.valueOf(notification.targetId())));
+            committed.complete(repository.existsById(Long.valueOf(notifications.get(0).targetId())));
             sendingThread.complete(Thread.currentThread().getName());
             release.await(10, TimeUnit.SECONDS);
             return null;
-        }).when(notificationSender).send(argThat(notification -> true));
+        }).when(notificationSender).send(argThat(notifications -> true));
 
         try {
             // 通知がブロックされていても申込み処理は完了する
@@ -97,20 +99,22 @@ class ApplicationFormNotificationTest {
             return result;
         });
 
-        verify(notificationSender, after(500).never()).send(argThat(notification -> matches(notification, response)));
+        verify(notificationSender, after(500).never()).send(argThat(notifications -> matches(notifications, response)));
     }
 
     @Test
     void 通知に失敗しても申込みの登録は成功する() {
-        doThrow(new IllegalStateException("テスト用の通知失敗")).when(notificationSender).send(argThat(notification -> true));
+        doThrow(new IllegalStateException("テスト用の通知失敗")).when(notificationSender).send(argThat(notifications -> true));
 
         var response = service.apply();
 
-        verify(notificationSender, timeout(3000)).send(argThat(notification -> matches(notification, response)));
+        verify(notificationSender, timeout(3000)).send(argThat(notifications -> matches(notifications, response)));
         assertTrue(repository.existsById(response.getApplicationId()));
     }
 
-    private static boolean matches(Notification notification, ApplicationFormResponseDto response) {
-        return notification != null && notification.targetId().equals(String.valueOf(response.getApplicationId()));
+    // 申込み1件につき、通知は1件
+    private static boolean matches(List<Notification> notifications, ApplicationFormResponseDto response) {
+        return notifications != null && notifications.size() == 1
+                && notifications.get(0).targetId().equals(String.valueOf(response.getApplicationId()));
     }
 }

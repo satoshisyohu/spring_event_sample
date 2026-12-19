@@ -22,6 +22,9 @@ type Queue interface {
 	// Close の後は ErrQueueClosed を返す。
 	// 呼び出し元が戻った後に n の内容を変更しても、追加した通知は変わらない。
 	Enqueue(ctx context.Context, n Notification) error
+	// EnqueueAll は ns をすべて追加するか、1件も追加しないかのどちらかになる。
+	// 空きが len(ns) 件に満たない場合は ErrQueueFull を返す。その他は Enqueue と同じ。
+	EnqueueAll(ctx context.Context, ns []Notification) error
 	// Dequeue は通知を1件取り出す。ない場合は、追加されるか ctx が終了するまで待つ。
 	// Close の後は残りを返し、なくなったら ErrQueueClosed を返す。
 	Dequeue(ctx context.Context) (Notification, error)
@@ -64,6 +67,30 @@ func (q *MemoryQueue) Enqueue(_ context.Context, n Notification) error {
 	default:
 		return ErrQueueFull
 	}
+}
+
+// EnqueueAll は ns をすべて追加する。空きが足りない場合は1件も追加しない。
+func (q *MemoryQueue) EnqueueAll(_ context.Context, ns []Notification) error {
+	items := make([]Notification, len(ns))
+	for i, n := range ns {
+		n.Variables = maps.Clone(n.Variables)
+		items[i] = n
+	}
+
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	if q.closed {
+		return ErrQueueClosed
+	}
+	// 追加は mu の中だけで行うため、確認してから追加するまでに空きは減らない
+	if cap(q.items)-len(q.items) < len(items) {
+		return ErrQueueFull
+	}
+	for _, n := range items {
+		q.items <- n
+	}
+	return nil
 }
 
 // Dequeue は通知を1件取り出す。

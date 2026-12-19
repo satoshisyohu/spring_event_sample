@@ -9,6 +9,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Component
@@ -21,20 +22,34 @@ public class NotificationEventListener {
 
     /**
      * 更新が確定したイベントのみを、リクエストとは別のスレッドで通知する
+     * <p>
+     * 1つのイベントから作った通知は、まとめて1回で送る
      */
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handle(DomainEvent event) {
-        policies.forEach(policy -> notify(policy, event));
+        var notifications = policies.stream()
+                .flatMap(policy -> evaluate(policy, event).stream())
+                .toList();
+        if (notifications.isEmpty()) {
+            return;
+        }
+        try {
+            notificationSender.send(notifications);
+        } catch (RuntimeException e) {
+            log.error("通知に失敗しました event={}, count={}",
+                    event.getClass().getSimpleName(), notifications.size(), e);
+        }
     }
 
-    private void notify(NotificationPolicy<?> policy, DomainEvent event) {
+    private Optional<Notification> evaluate(NotificationPolicy<?> policy, DomainEvent event) {
         try {
-            policy.evaluate(event).ifPresent(notificationSender::send);
+            return policy.evaluate(event);
         } catch (RuntimeException e) {
-            // 1件の失敗で他の通知を止めない
-            log.error("通知に失敗しました policy={}, event={}",
+            // 1件の定義の失敗で、他の通知を止めない
+            log.error("通知の作成に失敗しました policy={}, event={}",
                     policy.getClass().getSimpleName(), event.getClass().getSimpleName(), e);
+            return Optional.empty();
         }
     }
 }

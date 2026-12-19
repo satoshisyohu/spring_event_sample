@@ -14,6 +14,11 @@ service NotificationService {
   // 成功は受け付けたことを表し、送信できたことは保証しない。
   // 受け付けられない場合はエラーを返す (キューが満杯の場合は RESOURCE_EXHAUSTED、停止中の場合は UNAVAILABLE)
   rpc SendNotification(SendNotificationRequest) returns (SendNotificationResponse);
+
+  // 複数の通知をまとめて受け付ける。応答と送信の扱いは SendNotification と同じ。
+  // すべての通知を受け付けるか、1件も受け付けないかのどちらかになる。
+  // 1件でも不正な通知がある場合と、件数が 0 件または上限 (100 件) を超える場合は INVALID_ARGUMENT を返す
+  rpc BatchSendNotifications(BatchSendNotificationsRequest) returns (BatchSendNotificationsResponse);
 }
 
 message SendNotificationRequest {
@@ -28,3 +33,10 @@ message SendNotificationRequest {
 }
 
 message SendNotificationResponse {}
+
+message BatchSendNotificationsRequest {
+  // 受け付ける通知 (1 件以上 100 件以下)。各要素の必須項目は SendNotificationRequest と同じ
+  repeated SendNotificationRequest requests = 1;
+}
+
+message BatchSendNotificationsResponse {}

@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	NotificationService_SendNotification_FullMethodName = "/notification.v1.NotificationService/SendNotification"
+	NotificationService_SendNotification_FullMethodName       = "/notification.v1.NotificationService/SendNotification"
+	NotificationService_BatchSendNotifications_FullMethodName = "/notification.v1.NotificationService/BatchSendNotifications"
 )
 
 // NotificationServiceClient is the client API for NotificationService service.
@@ -32,6 +33,10 @@ type NotificationServiceClient interface {
 	// 成功は受け付けたことを表し、送信できたことは保証しない。
 	// 受け付けられない場合はエラーを返す (キューが満杯の場合は RESOURCE_EXHAUSTED、停止中の場合は UNAVAILABLE)
 	SendNotification(ctx context.Context, in *SendNotificationRequest, opts ...grpc.CallOption) (*SendNotificationResponse, error)
+	// 複数の通知をまとめて受け付ける。応答と送信の扱いは SendNotification と同じ。
+	// すべての通知を受け付けるか、1件も受け付けないかのどちらかになる。
+	// 1件でも不正な通知がある場合と、件数が 0 件または上限 (100 件) を超える場合は INVALID_ARGUMENT を返す
+	BatchSendNotifications(ctx context.Context, in *BatchSendNotificationsRequest, opts ...grpc.CallOption) (*BatchSendNotificationsResponse, error)
 }
 
 type notificationServiceClient struct {
@@ -52,6 +57,16 @@ func (c *notificationServiceClient) SendNotification(ctx context.Context, in *Se
 	return out, nil
 }
 
+func (c *notificationServiceClient) BatchSendNotifications(ctx context.Context, in *BatchSendNotificationsRequest, opts ...grpc.CallOption) (*BatchSendNotificationsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BatchSendNotificationsResponse)
+	err := c.cc.Invoke(ctx, NotificationService_BatchSendNotifications_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // NotificationServiceServer is the server API for NotificationService service.
 // All implementations must embed UnimplementedNotificationServiceServer
 // for forward compatibility.
@@ -62,6 +77,10 @@ type NotificationServiceServer interface {
 	// 成功は受け付けたことを表し、送信できたことは保証しない。
 	// 受け付けられない場合はエラーを返す (キューが満杯の場合は RESOURCE_EXHAUSTED、停止中の場合は UNAVAILABLE)
 	SendNotification(context.Context, *SendNotificationRequest) (*SendNotificationResponse, error)
+	// 複数の通知をまとめて受け付ける。応答と送信の扱いは SendNotification と同じ。
+	// すべての通知を受け付けるか、1件も受け付けないかのどちらかになる。
+	// 1件でも不正な通知がある場合と、件数が 0 件または上限 (100 件) を超える場合は INVALID_ARGUMENT を返す
+	BatchSendNotifications(context.Context, *BatchSendNotificationsRequest) (*BatchSendNotificationsResponse, error)
 	mustEmbedUnimplementedNotificationServiceServer()
 }
 
@@ -74,6 +93,9 @@ type UnimplementedNotificationServiceServer struct{}
 
 func (UnimplementedNotificationServiceServer) SendNotification(context.Context, *SendNotificationRequest) (*SendNotificationResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SendNotification not implemented")
+}
+func (UnimplementedNotificationServiceServer) BatchSendNotifications(context.Context, *BatchSendNotificationsRequest) (*BatchSendNotificationsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BatchSendNotifications not implemented")
 }
 func (UnimplementedNotificationServiceServer) mustEmbedUnimplementedNotificationServiceServer() {}
 func (UnimplementedNotificationServiceServer) testEmbeddedByValue()                             {}
@@ -114,6 +136,24 @@ func _NotificationService_SendNotification_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NotificationService_BatchSendNotifications_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BatchSendNotificationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NotificationServiceServer).BatchSendNotifications(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NotificationService_BatchSendNotifications_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NotificationServiceServer).BatchSendNotifications(ctx, req.(*BatchSendNotificationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // NotificationService_ServiceDesc is the grpc.ServiceDesc for NotificationService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -124,6 +164,10 @@ var NotificationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SendNotification",
 			Handler:    _NotificationService_SendNotification_Handler,
+		},
+		{
+			MethodName: "BatchSendNotifications",
+			Handler:    _NotificationService_BatchSendNotifications_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
