@@ -3,8 +3,6 @@ package com.example.springeventsample.adapter.notification;
 import com.example.springeventsample.domain.notification.NotificationSender;
 import com.google.auth.oauth2.IdTokenProvider;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.ssl.SslAutoConfiguration;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
@@ -22,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class NotificationSenderConfigTest {
+class GrpcNotificationConfigTest {
 
     private final AtomicInteger loadCount = new AtomicInteger();
 
@@ -40,8 +38,7 @@ class NotificationSenderConfigTest {
                 };
                 return provider;
             })
-            .withUserConfiguration(NotificationSenderConfig.class, LoggingNotificationSender.class,
-                    GrpcNotificationConfig.class);
+            .withUserConfiguration(LoggingNotificationSender.class, GrpcNotificationConfig.class);
 
     @Test
     void 指定がなければログに出力する() {
@@ -49,12 +46,6 @@ class NotificationSenderConfigTest {
             assertThat(context).hasSingleBean(NotificationSender.class);
             assertThat(context).hasSingleBean(LoggingNotificationSender.class);
         });
-    }
-
-    @Test
-    void loggingの場合はgRPCの設定を検証しない() {
-        runner.withPropertyValues("notification.sender=logging", "notification.grpc.auth=google-id-token")
-                .run(context -> assertThat(context).hasSingleBean(LoggingNotificationSender.class));
     }
 
     @Test
@@ -66,9 +57,9 @@ class NotificationSenderConfigTest {
             var channel = notificationChannel(context);
             assertThat(channel.getTarget()).isEqualTo("localhost:8081");
             // TLS を既定にする
-            assertThat(NotificationProperties.Grpc.usesTls(channel)).isTrue();
-            var grpc = context.getBean(NotificationProperties.class).grpc();
-            assertThat(grpc.auth()).isEqualTo(NotificationProperties.AuthType.NONE);
+            assertThat(channel.getSsl().getEnabled()).isTrue();
+            var grpc = context.getBean(GrpcNotificationProperties.class);
+            assertThat(grpc.auth()).isEqualTo(GrpcNotificationProperties.AuthType.NONE);
             assertThat(grpc.deadline()).isEqualTo(Duration.ofSeconds(10));
             assertThat(loadCount).hasValue(0);
         });
@@ -88,9 +79,9 @@ class NotificationSenderConfigTest {
             assertThat(context).hasSingleBean(GrpcNotificationSender.class);
             var channel = notificationChannel(context);
             assertThat(channel.getTarget()).isEqualTo("notification.example:443");
-            assertThat(NotificationProperties.Grpc.usesTls(channel)).isTrue();
-            assertThat(context.getBean(NotificationProperties.class).grpc()).isEqualTo(
-                    new NotificationProperties.Grpc(NotificationProperties.AuthType.GOOGLE_ID_TOKEN,
+            assertThat(channel.getSsl().getEnabled()).isTrue();
+            assertThat(context.getBean(GrpcNotificationProperties.class)).isEqualTo(
+                    new GrpcNotificationProperties(GrpcNotificationProperties.AuthType.GOOGLE_ID_TOKEN,
                             "https://notification.example", Duration.ofSeconds(15)));
             assertThat(loadCount).hasValue(1);
         });
@@ -103,22 +94,8 @@ class NotificationSenderConfigTest {
                 "SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED", "false"))
                 .run(context -> {
                     assertThat(context).hasSingleBean(GrpcNotificationSender.class);
-                    assertThat(NotificationProperties.Grpc.usesTls(notificationChannel(context))).isFalse();
+                    assertThat(notificationChannel(context).getSsl().getEnabled()).isFalse();
                 });
-    }
-
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', textBlock = """
-            spring.grpc.client.channel.notification.target=                       | spring.grpc.client.channel.notification.target
-            spring.grpc.client.channel.notification.target=https://example.com    | spring.grpc.client.channel.notification.target
-            notification.grpc.deadline=0s                   | notification.grpc.deadline
-            notification.grpc.deadline=-1s                  | notification.grpc.deadline
-            """)
-    void gRPCの設定が不正なら起動に失敗する(String property, String message) {
-        runner.withPropertyValues("notification.sender=grpc", property).run(context -> {
-            assertThat(context).hasFailed();
-            assertThat(context.getStartupFailure()).rootCause().hasMessageContaining(message);
-        });
     }
 
     @Test
@@ -133,17 +110,6 @@ class NotificationSenderConfigTest {
                 });
     }
 
-    @ParameterizedTest
-    @CsvSource({"notification.grpc.audience=", "notification.grpc.deadline=10s"})
-    void IDトークン認証はaudienceが必須(String property) {
-        runner.withPropertyValues("notification.sender=grpc", "notification.grpc.auth=google-id-token", property)
-                .run(context -> {
-                    assertThat(context).hasFailed();
-                    assertThat(context.getStartupFailure()).rootCause()
-                            .hasMessageContaining("notification.grpc.audience が必須です");
-                });
-    }
-
     private ApplicationContextRunner withEnvironmentVariables(Map<String, Object> variables) {
         return runner.withInitializer(context -> context.getEnvironment().getPropertySources().replace(
                 StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
@@ -152,19 +118,6 @@ class NotificationSenderConfigTest {
     }
 
     private static GrpcClientProperties.Channel notificationChannel(ApplicationContext context) {
-        return context.getBean(GrpcClientProperties.class).getChannel().get(NotificationProperties.CHANNEL_NAME);
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-            "notification.sender=grcp, notification.sender",
-            "notification.grpc.auth=unknown, notification.grpc.auth",
-            "spring.grpc.client.channel.notification.ssl.enabled=unknown, ssl.enabled"
-    })
-    void 未定義の値を指定すると起動に失敗する(String property, String name) {
-        runner.withPropertyValues("notification.sender=grpc", property).run(context -> {
-            assertThat(context).hasFailed();
-            assertThat(context.getStartupFailure()).hasStackTraceContaining(name);
-        });
+        return context.getBean(GrpcClientProperties.class).getChannel().get(GrpcNotificationConfig.CHANNEL_NAME);
     }
 }

@@ -154,7 +154,7 @@ POST {ANALYSIS_BASE_URL}/application-analyses
 
 2xx の応答を成功とみなします。503、504、接続の失敗、タイムアウトの場合は、0.5 秒の間隔で、最大 2 回 (初回を含めて 3 回まで) 再送します。初回の開始から 30 秒を超える場合は、再送しません。その他の失敗は再送しません。504 とタイムアウトは、分析サービスが受け付け済みのことがあります。分析サービスは、同じ `applicationId` の依頼が複数回届いても、1 件として扱う必要があります。
 
-分析の結果は受け取りません。API の定義は、`@HttpExchange` を付けたインターフェース (`AnalysisApi`) にあります。
+分析の結果は受け取りません。API の定義は、`@HttpExchange` を付けたインターフェース (`AnalysisApi`) にあります。実装は、`@ImportHttpServices` (`AnalysisClientConfig`) で Spring が作ります。接続先とタイムアウトは、`application.yml` の `spring.http.serviceclient.analysis` で指定します。
 
 実際の分析サービスはまだないため、既定では本アプリケーションのスタブ (`AnalysisStubController`) に送ります。スタブは、受け付けたことをログに出力して 202 を返すだけです。実際の分析サービスに接続する場合は、`ANALYSIS_BASE_URL` を変更し、`stub` パッケージを削除してください。
 

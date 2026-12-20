@@ -8,9 +8,11 @@ import com.example.springeventsample.service.ApplicationFormAnalysisClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.http.client.autoconfigure.service.HttpServiceClientPropertiesAutoConfiguration;
 import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
+import org.springframework.boot.restclient.autoconfigure.service.HttpServiceClientAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -32,8 +34,9 @@ class AnalysisStubControllerTest {
     void 送信側が送った内容をスタブが受け付ける(CapturedOutput output) {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class,
-                        HttpMessageConvertersAutoConfiguration.class, RestClientAutoConfiguration.class))
-                .withPropertyValues("analysis.base-url=http://localhost:" + port + "/stub")
+                        HttpMessageConvertersAutoConfiguration.class, RestClientAutoConfiguration.class,
+                        HttpServiceClientPropertiesAutoConfiguration.class, HttpServiceClientAutoConfiguration.class))
+                .withPropertyValues("spring.http.serviceclient.analysis.base-url=http://localhost:" + port + "/stub")
                 .withUserConfiguration(AnalysisClientConfig.class, RestApplicationFormAnalysisClient.class)
                 .run(context -> {
                     var now = LocalDateTime.now();

@@ -93,7 +93,7 @@ class TracePropagationTest {
                             "--notification.sender=grpc",
                             "--spring.grpc.client.channel.notification.target=localhost:" + server.getPort(),
                             "--spring.grpc.client.channel.notification.ssl.enabled=false",
-                            "--analysis.base-url=http://localhost:" + analysisServer.getAddress().getPort());
+                            "--spring.http.serviceclient.analysis.base-url=http://localhost:" + analysisServer.getAddress().getPort());
             var logs = new JsonLogAppender();
             var rootLogger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
             logs.setContext(rootLogger.getLoggerContext());

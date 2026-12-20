@@ -12,9 +12,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.grpc.client.autoconfigure.GrpcClientProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.boot.grpc.client.autoconfigure.GrpcClientProperties;
 import org.springframework.grpc.client.GrpcChannelBuilderCustomizer;
 import org.springframework.grpc.client.GrpcChannelFactory;
 import org.springframework.grpc.client.ImportGrpcClients;
@@ -33,33 +34,35 @@ import java.util.function.Supplier;
 @Slf4j
 @Configuration
 @ConditionalOnProperty(name = "notification.sender", havingValue = "grpc")
-@ImportGrpcClients(target = NotificationProperties.CHANNEL_NAME,
+@EnableConfigurationProperties(GrpcNotificationProperties.class)
+@ImportGrpcClients(target = GrpcNotificationConfig.CHANNEL_NAME,
         types = NotificationServiceGrpc.NotificationServiceBlockingStub.class)
 public class GrpcNotificationConfig {
+
+    static final String CHANNEL_NAME = "notification";
 
     private static final String SENDER_BEAN_NAME = "grpcNotificationSender";
 
     @Bean(SENDER_BEAN_NAME)
-    GrpcNotificationSender grpcNotificationSender(NotificationProperties properties,
+    GrpcNotificationSender grpcNotificationSender(GrpcNotificationProperties properties,
                                                   GrpcClientProperties clientProperties,
-                                                  ObjectProvider<NotificationServiceGrpc.NotificationServiceBlockingStub> stubProvider,
+                                                  NotificationServiceGrpc.NotificationServiceBlockingStub stub,
                                                   ObjectProvider<IdTokenProviderLoader> idTokenProviderLoader) {
-        var grpc = properties.grpc();
-        var channel = clientProperties.getChannel().get(NotificationProperties.CHANNEL_NAME);
-        grpc.validate(channel);
-
-        // スタブを作るとチャネルも作られるため、設定を検証してから取得する
-        var stub = stubProvider.getObject();
-        if (grpc.auth() == NotificationProperties.AuthType.GOOGLE_ID_TOKEN) {
+        var channel = clientProperties.getChannel().get(CHANNEL_NAME);
+        if (properties.auth() == GrpcNotificationProperties.AuthType.GOOGLE_ID_TOKEN) {
+            // TLS を使わなくても送信できてしまうため、IDトークンを暗号化せずに送らないようにする
+            if (!Boolean.TRUE.equals(channel.getSsl().getEnabled())) {
+                throw new IllegalStateException("notification.grpc.auth=google-id-token の場合は TLS が必要です");
+            }
             var loader = idTokenProviderLoader.getIfAvailable(
                     () -> GrpcNotificationConfig::applicationDefaultIdTokenProvider);
-            stub = stub.withCallCredentials(idTokenCallCredentials(loader.get(), grpc.audience()));
+            stub = stub.withCallCredentials(idTokenCallCredentials(loader.get(), properties.audience()));
         }
 
-        log.info("通知をgRPCで送信します target={}, tls={}, auth={}, deadline={}",
-                channel.getTarget(), NotificationProperties.Grpc.usesTls(channel), grpc.auth(), grpc.deadline());
+        log.info("通知をgRPCで送信します target={}, auth={}, deadline={}",
+                channel.getTarget(), properties.auth(), properties.deadline());
 
-        return new GrpcNotificationSender(stub, grpc.deadline());
+        return new GrpcNotificationSender(stub, properties.deadline());
     }
 
     /**
@@ -72,7 +75,7 @@ public class GrpcNotificationConfig {
     @Bean
     <T extends ManagedChannelBuilder<T>> GrpcChannelBuilderCustomizer<T> notificationChannelInterceptors() {
         return (channelName, builder) -> {
-            if (NotificationProperties.CHANNEL_NAME.equals(channelName)) {
+            if (CHANNEL_NAME.equals(channelName)) {
                 builder.intercept(new GrpcCallLoggingInterceptor());
             }
         };

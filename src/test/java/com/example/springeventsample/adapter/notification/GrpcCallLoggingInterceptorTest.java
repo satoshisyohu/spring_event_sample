@@ -130,7 +130,7 @@ class GrpcCallLoggingInterceptorTest {
                         "spring.grpc.client.channel.notification.ssl.enabled=false",
                         "spring.grpc.client.channel.other.target=" + address,
                         "spring.grpc.client.channel.other.ssl.enabled=false")
-                .withUserConfiguration(NotificationSenderConfig.class, GrpcNotificationConfig.class,
+                .withUserConfiguration(GrpcNotificationConfig.class,
                         GlobalInterceptorConfig.class);
     }
 

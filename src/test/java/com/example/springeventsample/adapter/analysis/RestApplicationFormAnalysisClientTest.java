@@ -8,12 +8,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.http.client.autoconfigure.service.HttpServiceClientPropertiesAutoConfiguration;
 import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
+import org.springframework.boot.restclient.autoconfigure.service.HttpServiceClientAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
@@ -135,26 +136,12 @@ class RestApplicationFormAnalysisClientTest {
     void 応答がなければタイムアウトし2回まで再送する() {
         blocked = true;
 
-        runner().withPropertyValues("analysis.read-timeout=200ms").run(context -> {
+        runner().withPropertyValues("spring.http.serviceclient.analysis.read-timeout=200ms").run(context -> {
             var client = context.getBean(ApplicationFormAnalysisClient.class);
 
             assertThatThrownBy(() -> client.requestAnalysis(applicationForm()))
                     .isInstanceOf(ResourceAccessException.class);
             assertThat(requests).hasSize(3);
-        });
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-            "analysis.base-url=, analysis.base-url",
-            "analysis.base-url=localhost:8080, analysis.base-url",
-            "analysis.connect-timeout=0s, analysis.connect-timeout",
-            "analysis.read-timeout=-1s, analysis.read-timeout"
-    })
-    void 設定が不正なら起動に失敗する(String property, String message) {
-        runner().withPropertyValues(property).run(context -> {
-            assertThat(context).hasFailed();
-            assertThat(context.getStartupFailure()).rootCause().hasMessageContaining(message);
         });
     }
 
@@ -169,8 +156,10 @@ class RestApplicationFormAnalysisClientTest {
     private ApplicationContextRunner runner() {
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class,
-                        HttpMessageConvertersAutoConfiguration.class, RestClientAutoConfiguration.class))
-                .withPropertyValues("analysis.base-url=http://localhost:" + server.getAddress().getPort() + "/api")
+                        HttpMessageConvertersAutoConfiguration.class, RestClientAutoConfiguration.class,
+                        HttpServiceClientPropertiesAutoConfiguration.class, HttpServiceClientAutoConfiguration.class))
+                .withPropertyValues("spring.http.serviceclient.analysis.base-url=http://localhost:"
+                        + server.getAddress().getPort() + "/api")
                 .withUserConfiguration(AnalysisClientConfig.class, RestApplicationFormAnalysisClient.class);
     }
 

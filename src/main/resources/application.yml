@@ -33,6 +33,16 @@ spring:
           # Spring Boot の既定では TLS を使わないため、TLS を既定にする。手元では false を指定する
           ssl:
             enabled: true
+  http:
+    serviceclient:
+      # 分析サービスへの接続。グループ名は AnalysisClientConfig の @ImportHttpServices で指定する
+      analysis:
+        # 実際のサービスができるまでは、本アプリケーションのスタブ (AnalysisStubController) に送る
+        base-url: ${ANALYSIS_BASE_URL:http://localhost:${server.port}/stub}
+        # 1回の依頼のタイムアウトは、停止時に非同期の処理を待つ時間 (await-termination-period) より短くする。
+        # 再送を含めると待つ時間を超えることがあり、停止中に超えた依頼は失われる
+        connect-timeout: ${ANALYSIS_CONNECT_TIMEOUT:1s}
+        read-timeout: ${ANALYSIS_READ_TIMEOUT:3s}
 
 # Actuator はトレースの自動設定に使う。エンドポイントは公開しない
 management:
@@ -45,9 +55,5 @@ management:
         enabled: false
 
 notification:
-  # logging または grpc。grpc の設定は NotificationProperties と spring.grpc.client.channel.notification を参照
+  # logging または grpc。grpc の設定は GrpcNotificationProperties と spring.grpc.client.channel.notification を参照
   sender: logging
-
-analysis:
-  # 分析サービスの接続先。実際のサービスができるまでは、本アプリケーションのスタブ (AnalysisStubController) に送る
-  base-url: http://localhost:${server.port}/stub
