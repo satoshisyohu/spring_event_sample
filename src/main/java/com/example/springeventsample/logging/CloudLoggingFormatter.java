@@ -11,7 +11,7 @@ import java.util.LinkedHashMap;
 /**
  * Cloud Logging が解釈できる JSON 形式でログを出力する
  * <p>
- * logging.structured.format.console にこのクラス名を指定すると使う。Cloud Run で指定する
+ * logging.structured.format.console にこのクラス名を指定すると使う。prod プロファイルで指定する
  */
 public class CloudLoggingFormatter implements StructuredLogFormatter<ILoggingEvent> {
 

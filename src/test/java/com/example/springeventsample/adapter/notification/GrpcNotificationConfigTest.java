@@ -66,16 +66,14 @@ class GrpcNotificationConfigTest {
     }
 
     @Test
-    void CloudRunの環境変数で設定できる() {
+    void prodプロファイルとCloudRunの環境変数で設定できる() {
         Map<String, Object> variables = new HashMap<>(Map.of(
-                "NOTIFICATION_SENDER", "grpc",
                 "SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_TARGET", "notification.example:443",
-                "SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED", "true",
-                "NOTIFICATION_GRPC_AUTH", "google-id-token",
                 "NOTIFICATION_GRPC_AUDIENCE", "https://notification.example",
                 "NOTIFICATION_GRPC_DEADLINE", "15s"));
 
-        withEnvironmentVariables(variables).run(context -> {
+        // 環境変数の差し替えは application.yml の読み込みより後のため、プロファイルはシステムプロパティで指定する
+        withEnvironmentVariables(variables).withSystemProperties("spring.profiles.active=prod").run(context -> {
             assertThat(context).hasSingleBean(GrpcNotificationSender.class);
             var channel = notificationChannel(context);
             assertThat(channel.getTarget()).isEqualTo("notification.example:443");

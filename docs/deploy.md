@@ -53,17 +53,21 @@ notification-service は、通知を受け付けるとメモリのキューに�
 
 application-api の環境変数は、ワークフローがデプロイのたびに**まとめて置き換えます**。コンソールなどで手動追加した環境変数は、次のデプロイで消えます。追加する場合は、ワークフローに書いてください。
 
+環境変数で渡すのは、プロファイルの指定と、デプロイ時に決まる値だけです。デプロイのたびに変わらない値は、`prod` プロファイル (`src/main/resources/application-prod.yml`) に書きます。同じ項目を両方で指定した場合は、環境変数が優先されます。
+
 | 環境変数 | 値 |
 |---|---|
-| `NOTIFICATION_SENDER` | `grpc` |
+| `SPRING_PROFILES_ACTIVE` | `prod` |
 | `SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_TARGET` | `<notification-service のホスト>:443` |
-| `SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED` | `true` |
-| `NOTIFICATION_GRPC_AUTH` | `google-id-token` |
 | `NOTIFICATION_GRPC_AUDIENCE` | `https://<notification-service のホスト>` |
 | `NOTIFICATION_GRPC_DEADLINE` | 任意。同じ名前のリポジトリ変数がある場合のみ設定 |
-| `SPRING_H2_CONSOLE_ENABLED` | `false` (H2 コンソールは必ず無効にする) |
-| `LOGGING_STRUCTURED_FORMAT_CONSOLE` | `com.example.springeventsample.logging.CloudLoggingFormatter` (ログを JSON で出力する) |
 | `GOOGLE_CLOUD_PROJECT` | プロジェクト ID (ログをトレースに関連付ける) |
+
+`prod` プロファイルで指定する内容は、次のとおりです。
+
+- 通知を gRPC で送り、ID トークンで認証する
+- H2 コンソールを無効にする
+- ログを JSON で出力する
 
 notification-service には、`GOOGLE_CLOUD_PROJECT` だけを設定します。
 

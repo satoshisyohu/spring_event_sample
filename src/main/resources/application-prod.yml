@@ -1,0 +1,18 @@
+# Cloud Run で使う設定。SPRING_PROFILES_ACTIVE=prod で有効になり、application.yml より優先される。
+# デプロイ時に決まる値 (通知サービスの接続先など) は、.github/workflows/ci-deploy.yml が環境変数で渡す
+spring:
+  h2:
+    console:
+      enabled: false
+
+notification:
+  sender: grpc
+  grpc:
+    # Cloud Run のサービス間認証
+    auth: google-id-token
+
+logging:
+  structured:
+    format:
+      # ログを JSON で出力し、トレースに関連付ける
+      console: com.example.springeventsample.logging.CloudLoggingFormatter

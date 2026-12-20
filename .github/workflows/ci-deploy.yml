@@ -199,18 +199,15 @@ jobs:
       # --no-cpu-throttling: 通知はレスポンスの後に非同期で送るため、インスタンスベースの課金にする。
       # --max-instances / --max 1: DB がインメモリの H2 で、インスタンス間でデータを共有できない。
       # --set-env-vars は環境変数を置き換えるため、必要なものはすべてここに書く。
+      # デプロイのたびに変わらない値は、prod プロファイル (application-prod.yml) に書く。
       - name: Deploy application-api
         run: |
           env_vars=(
-            "NOTIFICATION_SENDER=grpc"
-            # 接続先と TLS は、gRPC のチャネルの設定 (spring.grpc.client.channel.notification) で指定する
+            "SPRING_PROFILES_ACTIVE=prod"
+            # 接続先は、gRPC のチャネルの設定 (spring.grpc.client.channel.notification) で指定する
             "SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_TARGET=${NOTIFICATION_HOST}:443"
-            "SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED=true"
-            "NOTIFICATION_GRPC_AUTH=google-id-token"
             "NOTIFICATION_GRPC_AUDIENCE=${NOTIFICATION_URL}"
-            "SPRING_H2_CONSOLE_ENABLED=false"
-            # ログを JSON で出力し、トレースに関連付ける
-            "LOGGING_STRUCTURED_FORMAT_CONSOLE=com.example.springeventsample.logging.CloudLoggingFormatter"
+            # ログをトレースに関連付ける
             "GOOGLE_CLOUD_PROJECT=${PROJECT_ID}"
           )
           if [[ -n "$NOTIFICATION_GRPC_DEADLINE" ]]; then

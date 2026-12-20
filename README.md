@@ -73,6 +73,15 @@ gRPC の成功は、受け付けたことを表します。送信できたこと
 ./gradlew bootRun
 ```
 
+環境ごとの設定は、プロファイルで切り替えます。
+
+| プロファイル | ファイル | 用途 |
+|---|---|---|
+| 指定なし | `application.yml` | 手元での起動。すべての環境に共通する設定も書く |
+| `prod` | `application-prod.yml` | Cloud Run。`application.yml` と異なる値だけを書く |
+
+プロファイルは `SPRING_PROFILES_ACTIVE` で指定します。環境を増やす場合は、`application-<プロファイル名>.yml` を追加します。`prod` は Google Cloud の認証情報と通知サービスの URL が必要なため、手元ではそのまま起動できません。
+
 ### 申し込み
 
 リクエストの本文はありません。
