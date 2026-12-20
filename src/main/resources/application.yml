@@ -11,7 +11,7 @@ spring:
     password:
   h2:
     console:
-      # ローカル用。Cloud Run では SPRING_H2_CONSOLE_ENABLED=false で無効にする
+      # ローカル用。prod プロファイルでは無効にする
       enabled: true
   # Cloud Run は SIGTERM から10秒で強制終了する。次の2つとチャネルを閉じる時間 (最大1秒) の合計を、10秒未満にする
   lifecycle:
