@@ -40,6 +40,7 @@ class ApplicationFormControllerTest {
     void 顧客の状態が有効なら申込みレコードを登録する() throws Exception {
         mockMvc.perform(post("/applications"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$.applicationId").isNumber())
                 .andExpect(jsonPath("$.status").value("APPLIED"));
 
@@ -56,6 +57,7 @@ class ApplicationFormControllerTest {
 
         mockMvc.perform(post("/applications"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$.applicationId").isNumber())
                 .andExpect(jsonPath("$.status").value("REJECTED"));
 

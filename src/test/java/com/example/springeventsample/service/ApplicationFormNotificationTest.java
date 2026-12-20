@@ -56,7 +56,7 @@ class ApplicationFormNotificationTest {
 
         var response = service.apply();
 
-        var appliedAt = repository.findById(response.getApplicationId()).orElseThrow().getAppliedAt();
+        var appliedAt = repository.findById(response.applicationId()).orElseThrow().getAppliedAt();
         verify(notificationSender, timeout(3000)).send(argThat(notifications ->
                 matches(notifications, response)
                         && notifications.get(0).notificationId() == expected
@@ -110,12 +110,12 @@ class ApplicationFormNotificationTest {
         var response = service.apply();
 
         verify(notificationSender, timeout(3000)).send(argThat(notifications -> matches(notifications, response)));
-        assertTrue(repository.existsById(response.getApplicationId()));
+        assertTrue(repository.existsById(response.applicationId()));
     }
 
     // 申込み1件につき、通知は1件
     private static boolean matches(List<Notification> notifications, ApplicationFormResponseDto response) {
         return notifications != null && notifications.size() == 1
-                && notifications.get(0).targetId().equals(String.valueOf(response.getApplicationId()));
+                && notifications.get(0).targetId().equals(String.valueOf(response.applicationId()));
     }
 }

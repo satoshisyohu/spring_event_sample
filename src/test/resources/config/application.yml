@@ -1,0 +1,4 @@
+# テストの設定。src/main/resources/application.yml より優先される
+analysis:
+  # 手元で起動中のアプリケーションに送らないように、接続できないポートにする。送信を確認するテストは個別に指定する
+  base-url: http://localhost:1
