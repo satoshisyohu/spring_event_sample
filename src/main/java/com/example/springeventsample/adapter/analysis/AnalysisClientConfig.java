@@ -1,7 +1,9 @@
 package com.example.springeventsample.adapter.analysis;
 
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.resilience.annotation.EnableResilientMethods;
+import org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer;
 import org.springframework.web.service.registry.ImportHttpServices;
 
 /**
@@ -13,6 +15,19 @@ import org.springframework.web.service.registry.ImportHttpServices;
  */
 @Configuration
 @EnableResilientMethods
-@ImportHttpServices(group = "analysis", types = AnalysisApi.class)
+@ImportHttpServices(group = AnalysisClientConfig.GROUP_NAME, types = AnalysisApi.class)
 public class AnalysisClientConfig {
+
+    static final String GROUP_NAME = "analysis";
+
+    /**
+     * 分析サービスの RestClient だけに、インターセプターを適用する
+     * <p>
+     * Spring Boot が設定するすべての RestClient に適用する場合は、代わりに RestClientCustomizer のBeanを登録する
+     */
+    @Bean
+    RestClientHttpServiceGroupConfigurer analysisClientInterceptors() {
+        return groups -> groups.filterByName(GROUP_NAME)
+                .forEachClient((group, builder) -> builder.requestInterceptor(new RestCallLoggingInterceptor()));
+    }
 }

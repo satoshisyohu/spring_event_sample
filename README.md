@@ -156,6 +156,13 @@ POST {ANALYSIS_BASE_URL}/application-analyses
 
 分析の結果は受け取りません。API の定義は、`@HttpExchange` を付けたインターフェース (`AnalysisApi`) にあります。実装は、`@ImportHttpServices` (`AnalysisClientConfig`) で Spring が作ります。接続先とタイムアウトは、`application.yml` の `spring.http.serviceclient.analysis` で指定します。
 
+分析サービスへの呼び出しは、`RestCallLoggingInterceptor` がメソッド、パス、ステータス、所要時間をログに出力します。再送した場合は、送った回数だけ出力します。インターセプターの適用範囲は、次のように使い分けます。
+
+| 適用範囲 | 方法 |
+|---|---|
+| 特定のグループだけ | `RestClientHttpServiceGroupConfigurer` の Bean で、グループを `filterByName` で絞って `builder.requestInterceptor(...)` を呼ぶ (`AnalysisClientConfig` が例) |
+| Spring Boot が設定するすべての `RestClient` | `RestClientCustomizer` の Bean で `builder.requestInterceptor(...)` を呼ぶ |
+
 実際の分析サービスはまだないため、既定では本アプリケーションのスタブ (`AnalysisStubController`) に送ります。スタブは、受け付けたことをログに出力して 202 を返すだけです。実際の分析サービスに接続する場合は、`ANALYSIS_BASE_URL` を変更し、`stub` パッケージを削除してください。
 
 | 環境変数 | 既定値 | 内容 |
