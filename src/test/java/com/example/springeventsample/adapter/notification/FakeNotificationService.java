@@ -17,17 +17,17 @@ import java.util.function.Consumer;
  * <p>
  * 送信側は BatchSendNotifications だけを使うため、SendNotification は実装しない (UNIMPLEMENTED を返す)
  */
-class FakeNotificationService extends NotificationServiceGrpc.NotificationServiceImplBase {
+public class FakeNotificationService extends NotificationServiceGrpc.NotificationServiceImplBase {
 
     // 呼び出しごとのリクエスト
-    final List<BatchSendNotificationsRequest> batches = new CopyOnWriteArrayList<>();
+    public final List<BatchSendNotificationsRequest> batches = new CopyOnWriteArrayList<>();
 
     // 受け取った通知。呼び出しをまたいで、受け取った順に並べる
-    final List<SendNotificationRequest> requests = new CopyOnWriteArrayList<>();
+    public final List<SendNotificationRequest> requests = new CopyOnWriteArrayList<>();
 
     final List<Long> remainingMillis = new CopyOnWriteArrayList<>();
 
-    volatile Consumer<StreamObserver<BatchSendNotificationsResponse>> behavior = FakeNotificationService::succeed;
+    public volatile Consumer<StreamObserver<BatchSendNotificationsResponse>> behavior = FakeNotificationService::succeed;
 
     @Override
     public void batchSendNotifications(BatchSendNotificationsRequest request,
@@ -39,7 +39,7 @@ class FakeNotificationService extends NotificationServiceGrpc.NotificationServic
         behavior.accept(responseObserver);
     }
 
-    static void succeed(StreamObserver<BatchSendNotificationsResponse> responseObserver) {
+    public static void succeed(StreamObserver<BatchSendNotificationsResponse> responseObserver) {
         responseObserver.onNext(BatchSendNotificationsResponse.getDefaultInstance());
         responseObserver.onCompleted();
     }
