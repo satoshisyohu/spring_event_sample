@@ -36,9 +36,7 @@ class AnalysisStubControllerTest {
                 .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class,
                         HttpMessageConvertersAutoConfiguration.class, RestClientAutoConfiguration.class,
                         HttpServiceClientPropertiesAutoConfiguration.class, HttpServiceClientAutoConfiguration.class))
-                .withPropertyValues("spring.http.serviceclient.analysis.base-url=http://localhost:" + port + "/stub",
-                        "spring.http.serviceclient.analysis.connect-timeout=1s",
-                        "spring.http.serviceclient.analysis.read-timeout=3s")
+                .withPropertyValues("spring.http.serviceclient.analysis.base-url=http://localhost:" + port + "/stub")
                 .withUserConfiguration(AnalysisClientConfig.class, RestApplicationFormAnalysisClient.class)
                 .run(context -> {
                     var now = LocalDateTime.now();
