@@ -55,5 +55,5 @@ management:
         enabled: false
 
 notification:
-  # logging または grpc。grpc の設定は NotificationProperties と spring.grpc.client.channel.notification を参照
+  # logging または grpc。grpc の設定は GrpcNotificationProperties と spring.grpc.client.channel.notification を参照
   sender: logging
