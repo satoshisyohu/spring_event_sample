@@ -41,6 +41,8 @@ sequenceDiagram
 
 レスポンスと通知は別のスレッドで処理するため、どちらが先に完了するかは決まっていません。
 
+同じイベントを `ApplicationFormAnalysisListener` も受け取り、外部の分析サービスに REST で分析を依頼します。通知とは別の非同期処理なので、片方が失敗しても、もう片方には影響しません。詳細は「分析サービスに REST で連携する」を参照してください。
+
 gRPC で送る場合、通知サービスは通知をメモリのキューに追加してすぐに応答し、その後で非同期に送信します。
 
 ```mermaid
@@ -81,6 +83,12 @@ curl -X POST http://localhost:8080/applications
 
 ```json
 {"applicationId":1,"status":"APPLIED"}
+```
+
+エラーの場合は、`ApiExceptionHandler` が例外を次の形式に変換します。想定外の例外は 500 で返し、原因はログだけに残します。
+
+```json
+{"errorMessage":"システムエラーが発生しました"}
 ```
 
 起動したアプリケーションのログに、通知の内容が出力されます。
@@ -135,6 +143,27 @@ gRPC のクライアントは、Spring gRPC の `@ImportGrpcClients` で作り�
 
 接続仕様は [proto/notification/v1/notification.proto](proto/notification/v1/notification.proto) です。Java のコードはビルド時に生成します。Go の生成コードはリポジトリに含めているため、`.proto` を変更した場合は `notification-service` で `make generate` を実行してください (`protoc` が必要です)。
 
+### 分析サービスに REST で連携する
+
+申し込みを登録すると、コミット後に次のリクエストを送ります。適格判定が NG の申し込みも対象です。
+
+```text
+POST {ANALYSIS_BASE_URL}/application-analyses
+{"applicationId":1,"status":"APPLIED","appliedAt":"2026-01-02T00:00:00Z"}
+```
+
+2xx の応答を成功とみなします。503、504、接続の失敗、タイムアウトの場合は、0.5 秒後に 1 回だけ再送します。その他の失敗は再送しません。504 とタイムアウトは、分析サービスが受け付け済みのことがあります。分析サービスは、同じ `applicationId` の依頼が 2 回届いても、1 件として扱う必要があります。
+
+分析の結果は受け取りません。API の定義は、`@HttpExchange` を付けたインターフェース (`AnalysisApi`) にあります。
+
+実際の分析サービスはまだないため、既定では本アプリケーションのスタブ (`AnalysisStubController`) に送ります。スタブは、受け付けたことをログに出力して 202 を返すだけです。実際の分析サービスに接続する場合は、`ANALYSIS_BASE_URL` を変更し、`stub` パッケージを削除してください。
+
+| 環境変数 | 既定値 | 内容 |
+|---|---|---|
+| `ANALYSIS_BASE_URL` | `http://localhost:<待ち受けポート>/stub` | 接続先の URL |
+| `ANALYSIS_CONNECT_TIMEOUT` | `1s` | 接続のタイムアウト |
+| `ANALYSIS_READ_TIMEOUT` | `3s` | 応答のタイムアウト |
+
 ### データの確認
 
 DB は H2 のインメモリ DB です。アプリケーションを停止すると、データは消えます。
@@ -173,7 +202,9 @@ go test ./...
 - 一部の通知ルールが失敗しても、残りは通知する
 - 1 つのイベントから作った通知は、1 回の送信でまとめて送る
 
-テストログに出る「通知に失敗しました」というエラーは、失敗時のテストで意図的に発生させたものです。
+分析の依頼についても、コミット後に別スレッドで送ること、ロールバックした場合は送らないこと、失敗しても登録と通知は成功することを確認しています。
+
+テストログに出る「通知に失敗しました」というエラーは、失敗時のテストで意図的に発生させたものです。「分析の依頼に失敗しました」というエラーは、テストの既定の接続先を、接続できないポートにしているためにも出ます (`src/test/resources/config/application.yml`)。
 
 ## ログの紐づけ
 
@@ -183,6 +214,7 @@ go test ./...
 |---|---|
 | リクエストのスレッドから、非同期のスレッド | `ContextPropagatingTaskDecorator` (`AsyncConfig`) |
 | Java から Go | gRPC のメタデータの `traceparent` |
+| Java から分析サービス | HTTP ヘッダーの `traceparent` |
 | Go の受け付けから、キューのワーカー | 通知と一緒にトレース情報を保持して、ワーカーで復元する |
 
 コントローラーの処理の開始と終了は、AOP (`ControllerLoggingAspect`) で出力します。引数と戻り値は出力しません。非同期の通知は、終了のログより後に出力されることがあります。
@@ -195,15 +227,16 @@ go test ./...
 
 | パッケージ | 役割 |
 |---|---|
-| `controller` / `dto` | API の入口と、レスポンスの形式 |
-| `service` | トランザクションの開始、イベントの Publish、共通リスナー (`NotificationEventListener`)、顧客情報の取得のインターフェース (`CustomerQuery`) |
+| `controller` / `dto` | API の入口、例外の変換 (`ApiExceptionHandler`)、レスポンスの形式 |
+| `service` | トランザクションの開始、イベントの Publish、通知と分析依頼のリスナー、顧客情報の取得と分析依頼のインターフェース |
 | `domain.applicationform` | 申し込み、申し込みの登録、申し込みのイベント、保存先のインターフェース (`ApplicationFormRepository`) |
 | `domain.customer` | 顧客 |
 | `domain.notification` | 通知ルール、通知内容、送信のインターフェース (`NotificationSender`) |
 | `domain.eligibility` | 適格判定 (`EligibilityDomainService`) と、判定のルール、基準値 |
 | `config` | 非同期処理の有効化 (`AsyncConfig`) |
 | `logging` | コントローラーの開始と終了のログ、Cloud Logging 向けの JSON 形式 |
-| `adapter` | インターフェースの実装。DB、顧客情報の取得 (仮実装)、通知の送信 (ログ出力または gRPC) |
+| `adapter` | インターフェースの実装。DB、顧客情報の取得 (仮実装)、通知の送信 (ログ出力または gRPC)、分析の依頼 (REST) |
+| `stub` | 外部の分析サービスの代わりになるエンドポイント |
 
 `domain` は、`service`、`adapter`、`dto` などの外側のパッケージに依存しません。DB や通知の送信が必要な場合は、`domain` にインターフェースを置き、`adapter` で実装します。
 
@@ -260,6 +293,7 @@ public class SampleNotificationPolicy implements NotificationPolicy<ApplicationF
 - **トランザクション外で発行したイベントは通知されません。** 例外も発生しません。
 - **通知は失われる可能性があります。** 再送の仕組みはありません。送信に失敗した場合はログを残すだけです。通知前にアプリケーションが停止した場合も、失われる可能性があります。確実に届ける必要がある場合は、Transactional Outbox などを検討してください。
 - **イベントに Entity を渡さないでください。** イベントは別スレッドで処理します。Entity を渡すと、Publish 後の変更が通知内容に影響したり、遅延読み込みの関連を通知側で読み込めなかったりする可能性があります。`ApplicationForm` のような不変のオブジェクトに、必要な値を移して渡します。
+- **分析の依頼も失われる可能性があります。** 再送は 1 回だけです。再送も失敗した場合は、ログを残すだけです。再送の途中で停止した場合は、停止時の待ち時間 (6 秒) を超えて失われることがあります。
 - **スレッドプールは、停止時の待機以外は Spring Boot の標準設定です。** 停止時は非同期の通知の完了を最大 6 秒待ちます。キューに上限はないため、本番で使う場合は検討してください。
 - **通知サービスのキューはメモリ上にあります。** 上限は 100 件で、インスタンスごとに独立しています。送信に失敗した場合は再送しません。停止時は残りを送り、送りきれなかった通知はログに残します。異常終了や強制終了の場合は、ログに残らないまま失われます。
 - **通知サービスが受け付けられない場合も、再送しません。** キューが満杯 (`RESOURCE_EXHAUSTED`)、停止中 (`UNAVAILABLE`)、期限切れなどの場合、Java 側はログを残すだけです。

@@ -42,6 +42,8 @@ dependencies {
 	implementation 'io.micrometer:micrometer-tracing-bridge-otel'
 	// コントローラーの開始と終了のログ
 	implementation 'org.springframework.boot:spring-boot-starter-aop'
+	// 分析の依頼の再送 (@Retryable)
+	implementation 'org.springframework.retry:spring-retry'
 
 	implementation platform("io.grpc:grpc-bom:${grpcVersion}")
 	implementation 'io.grpc:grpc-protobuf'

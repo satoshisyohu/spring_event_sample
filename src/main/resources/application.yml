@@ -46,3 +46,7 @@ management:
 notification:
   # logging または grpc。grpc の設定は NotificationProperties と spring.grpc.client.channels.notification を参照
   sender: logging
+
+analysis:
+  # 分析サービスの接続先。実際のサービスができるまでは、本アプリケーションのスタブ (AnalysisStubController) に送る
+  base-url: http://localhost:${server.port}/stub

@@ -9,6 +9,7 @@ import com.example.springeventsample.adapter.notification.v1.NotificationService
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import io.grpc.Grpc;
 import io.grpc.InsecureServerCredentials;
 import io.grpc.Metadata;
@@ -23,6 +24,8 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.slf4j.LoggerFactory;
 import org.springframework.mock.env.MockEnvironment;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -36,7 +39,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * HTTP のリクエストから gRPC の呼び出しまで、同じトレース ID になることを確認する
+ * HTTP のリクエストから、gRPC と REST の呼び出しまで、同じトレース ID になることを確認する
  * <p>
  * SpringBootTest はトレースを無効にするため、アプリケーションを直接起動する
  */
@@ -48,7 +51,7 @@ class TracePropagationTest {
     private static final String TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736";
 
     @Test
-    void リクエストと非同期の通知とgRPCの呼び出しが同じトレースIDになる() throws Exception {
+    void リクエストと非同期の処理とgRPCとRESTの呼び出しが同じトレースIDになる() throws Exception {
         var received = new LinkedBlockingQueue<String>();
         var service = new NotificationServiceGrpc.NotificationServiceImplBase() {
             @Override
@@ -71,6 +74,15 @@ class TracePropagationTest {
                 .build()
                 .start();
 
+        var receivedByAnalysis = new LinkedBlockingQueue<String>();
+        var analysisServer = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        analysisServer.createContext("/", exchange -> {
+            receivedByAnalysis.add(String.valueOf(exchange.getRequestHeaders().getFirst("traceparent")));
+            exchange.sendResponseHeaders(202, -1);
+            exchange.close();
+        });
+        analysisServer.start();
+
         try {
             var context = new SpringApplicationBuilder(com.example.springeventsample.SpringEventSampleApplication.class)
                     .run("--server.port=0",
@@ -80,7 +92,8 @@ class TracePropagationTest {
                             "--spring.task.execution.pool.core-size=1",
                             "--notification.sender=grpc",
                             "--spring.grpc.client.channels.notification.address=localhost:" + server.getPort(),
-                            "--spring.grpc.client.channels.notification.negotiation-type=plaintext");
+                            "--spring.grpc.client.channels.notification.negotiation-type=plaintext",
+                            "--analysis.base-url=http://localhost:" + analysisServer.getAddress().getPort());
             var logs = new JsonLogAppender();
             var rootLogger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
             logs.setContext(rootLogger.getLoggerContext());
@@ -95,6 +108,7 @@ class TracePropagationTest {
                 post(client, HttpRequest.newBuilder(uri)
                         .header("traceparent", "00-" + TRACE_ID + "-00f067aa0ba902b7-01"));
                 assertThat(received.poll(5, TimeUnit.SECONDS)).startsWith("00-" + TRACE_ID + "-");
+                assertThat(receivedByAnalysis.poll(5, TimeUnit.SECONDS)).startsWith("00-" + TRACE_ID + "-");
 
                 // 指定がなければ、新しいトレース ID を発行する
                 post(client, HttpRequest.newBuilder(uri));
@@ -102,16 +116,19 @@ class TracePropagationTest {
                 assertThat(second).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}");
                 var secondTraceId = second.split("-")[1];
                 assertThat(secondTraceId).isNotEqualTo(TRACE_ID);
+                assertThat(receivedByAnalysis.poll(5, TimeUnit.SECONDS)).startsWith("00-" + secondTraceId + "-");
 
                 // 停止すると非同期の通知の完了を待つため、停止してからログを確認する
                 context.close();
                 assertTraceIds(logs, "コントローラーの処理を開始します", TRACE_ID, secondTraceId);
                 assertTraceIds(logs, "コントローラーの処理を終了します", TRACE_ID, secondTraceId);
                 assertTraceIds(logs, "通知送信 ", TRACE_ID, secondTraceId);
+                assertTraceIds(logs, "分析依頼 ", TRACE_ID, secondTraceId);
             } finally {
                 rootLogger.detachAppender(logs);
             }
         } finally {
+            analysisServer.stop(0);
             server.shutdownNow().awaitTermination(3, TimeUnit.SECONDS);
         }
     }
