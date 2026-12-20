@@ -11,10 +11,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.context.properties.bind.validation.BindValidationException;
+import org.springframework.boot.http.client.autoconfigure.service.HttpServiceClientPropertiesAutoConfiguration;
 import org.springframework.boot.http.converter.autoconfigure.HttpMessageConvertersAutoConfiguration;
 import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
 import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
+import org.springframework.boot.restclient.autoconfigure.service.HttpServiceClientAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.validation.FieldError;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
@@ -40,6 +44,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RestApplicationFormAnalysisClientTest {
 
     private static final LocalDateTime APPLIED_AT = LocalDateTime.of(2026, 1, 2, 9, 0);
+
+    private static final String PREFIX = "spring.http.serviceclient.analysis.";
 
     private final List<String> requests = new CopyOnWriteArrayList<>();
 
@@ -135,7 +141,7 @@ class RestApplicationFormAnalysisClientTest {
     void 応答がなければタイムアウトし2回まで再送する() {
         blocked = true;
 
-        runner().withPropertyValues("analysis.read-timeout=200ms").run(context -> {
+        runner().withPropertyValues(PREFIX + "read-timeout=200ms").run(context -> {
             var client = context.getBean(ApplicationFormAnalysisClient.class);
 
             assertThatThrownBy(() -> client.requestAnalysis(applicationForm()))
@@ -146,15 +152,22 @@ class RestApplicationFormAnalysisClientTest {
 
     @ParameterizedTest
     @CsvSource({
-            "analysis.base-url=, analysis.base-url",
-            "analysis.base-url=localhost:8080, analysis.base-url",
-            "analysis.connect-timeout=0s, analysis.connect-timeout",
-            "analysis.read-timeout=-1s, analysis.read-timeout"
+            "base-url=, baseUrl",
+            "base-url=localhost:8080, baseUrl",
+            "base-url=ftp://localhost, baseUrl",
+            "connect-timeout=0s, connectTimeout",
+            "connect-timeout=, connectTimeout",
+            "read-timeout=-1s, readTimeout",
+            "read-timeout=, readTimeout"
     })
-    void 設定が不正なら起動に失敗する(String property, String message) {
-        runner().withPropertyValues(property).run(context -> {
+    void 設定が不正なら起動に失敗する(String property, String field) {
+        runner().withPropertyValues(PREFIX + property).run(context -> {
             assertThat(context).hasFailed();
-            assertThat(context.getStartupFailure()).rootCause().hasMessageContaining(message);
+            assertThat(context.getStartupFailure()).rootCause()
+                    .isInstanceOfSatisfying(BindValidationException.class,
+                            e -> assertThat(e.getValidationErrors().getAllErrors())
+                                    .extracting(error -> ((FieldError) error).getField())
+                                    .containsOnly(field));
         });
     }
 
@@ -169,8 +182,12 @@ class RestApplicationFormAnalysisClientTest {
     private ApplicationContextRunner runner() {
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class,
-                        HttpMessageConvertersAutoConfiguration.class, RestClientAutoConfiguration.class))
-                .withPropertyValues("analysis.base-url=http://localhost:" + server.getAddress().getPort() + "/api")
+                        HttpMessageConvertersAutoConfiguration.class, RestClientAutoConfiguration.class,
+                        HttpServiceClientPropertiesAutoConfiguration.class, HttpServiceClientAutoConfiguration.class))
+                .withPropertyValues(
+                        PREFIX + "base-url=http://localhost:" + server.getAddress().getPort() + "/api",
+                        PREFIX + "connect-timeout=1s",
+                        PREFIX + "read-timeout=3s")
                 .withUserConfiguration(AnalysisClientConfig.class, RestApplicationFormAnalysisClient.class);
     }
 

@@ -1,36 +1,30 @@
 package com.example.springeventsample.adapter.analysis;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.HttpClientSettings;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.resilience.annotation.EnableResilientMethods;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.support.RestClientAdapter;
-import org.springframework.web.service.invoker.HttpServiceProxyFactory;
+import org.springframework.web.service.registry.ImportHttpServices;
 
+/**
+ * 分析サービスのクライアントを登録する
+ * <p>
+ * {@link AnalysisApi} の実装は {@link ImportHttpServices} で作る。接続先とタイムアウトは
+ * spring.http.serviceclient.analysis で指定する。トレース情報 (traceparent) は、
+ * Spring Boot が RestClient に適用する設定が、ヘッダーで引き継ぐ
+ */
 @Configuration
 @EnableResilientMethods
-@EnableConfigurationProperties(AnalysisProperties.class)
+@EnableConfigurationProperties(AnalysisClientProperties.class)
+@ImportHttpServices(group = AnalysisClientConfig.GROUP_NAME, types = AnalysisApi.class)
 public class AnalysisClientConfig {
 
+    static final String GROUP_NAME = "analysis";
+
     /**
-     * {@link AnalysisApi} の定義から、RestClient で呼び出す実装を作る
+     * クライアントを作る前に設定を検証するため、引数で受け取る。値は使わない
      * <p>
-     * Spring Boot が用意する builder を使う。トレース情報 (traceparent) をヘッダーで引き継ぐ設定が含まれる
+     * 受け取らないとクライアントの作成が先に失敗し、どの設定が誤りか分からないことがある
      */
-    @Bean
-    AnalysisApi analysisApi(RestClient.Builder builder, AnalysisProperties properties) {
-        var settings = HttpClientSettings.defaults()
-                .withConnectTimeout(properties.connectTimeout())
-                .withReadTimeout(properties.readTimeout());
-        var restClient = builder
-                .baseUrl(properties.baseUrl())
-                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
-                .build();
-        return HttpServiceProxyFactory.builderFor(RestClientAdapter.create(restClient))
-                .build()
-                .createClient(AnalysisApi.class);
+    AnalysisClientConfig(AnalysisClientProperties properties) {
     }
 }
