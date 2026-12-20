@@ -15,9 +15,10 @@ import java.time.ZoneId;
 /**
  * 申込みを分析サービスのリクエストに変換し、RESTで依頼する
  * <p>
- * 一時的な失敗 (503、504、接続の失敗、タイムアウト) の場合だけ、1回再送する。
+ * 一時的な失敗 (503、504、接続の失敗、タイムアウト) の場合だけ、
+ * 最大2回 (初回を含めて3回まで) 再送する。
  * 504とタイムアウトは、分析サービスが受け付け済みのことがある。
- * 同じ applicationId の依頼が2回届いても、分析サービスが1件として扱うことを前提にする
+ * 同じ applicationId の依頼が複数回届いても、分析サービスが1件として扱うことを前提にする
  */
 @Slf4j
 @Component
@@ -26,7 +27,8 @@ public class RestApplicationFormAnalysisClient implements ApplicationFormAnalysi
 
     private final AnalysisApi analysisApi;
 
-    // ResourceAccessException は、接続の失敗とタイムアウト
+    // ResourceAccessException は、接続の失敗とタイムアウト。
+    // timeout は再送を始めてよい期限で、実行中の呼び出しは中断しない
     @Override
     @Retryable(
             includes = {
@@ -34,8 +36,9 @@ public class RestApplicationFormAnalysisClient implements ApplicationFormAnalysi
                     HttpServerErrorException.GatewayTimeout.class,
                     ResourceAccessException.class
             },
-            maxRetries = 1,
-            delay = 500)
+            maxRetries = 2,
+            delay = 500,
+            timeout = 30_000)
     public void requestAnalysis(ApplicationForm applicationForm) {
         analysisApi.requestAnalysis(toRequest(applicationForm));
 

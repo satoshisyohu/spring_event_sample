@@ -92,27 +92,27 @@ class RestApplicationFormAnalysisClientTest {
 
     @ParameterizedTest
     @ValueSource(ints = {503, 504})
-    void 一時的な失敗の応答なら1回だけ再送する(int status) {
-        responseStatuses.add(status);
+    void 一時的な失敗の応答なら2回まで再送する(int status) {
+        responseStatuses.addAll(List.of(status, status));
 
         runner().run(context -> {
             context.getBean(ApplicationFormAnalysisClient.class).requestAnalysis(applicationForm());
 
-            assertThat(requests).hasSize(2);
-            assertThat(requests.get(1)).isEqualTo(requests.get(0));
+            assertThat(requests).hasSize(3);
+            assertThat(requests).containsOnly(requests.get(0));
         });
     }
 
     @Test
     void 再送も失敗したら最後の例外を送出する() {
-        responseStatuses.addAll(List.of(504, 503));
+        responseStatuses.addAll(List.of(504, 504, 503));
 
         runner().run(context -> {
             var client = context.getBean(ApplicationFormAnalysisClient.class);
 
             assertThatThrownBy(() -> client.requestAnalysis(applicationForm()))
                     .isInstanceOf(HttpServerErrorException.ServiceUnavailable.class);
-            assertThat(requests).hasSize(2);
+            assertThat(requests).hasSize(3);
         });
     }
 
@@ -132,7 +132,7 @@ class RestApplicationFormAnalysisClientTest {
     }
 
     @Test
-    void 応答がなければタイムアウトし1回だけ再送する() {
+    void 応答がなければタイムアウトし2回まで再送する() {
         blocked = true;
 
         runner().withPropertyValues("analysis.read-timeout=200ms").run(context -> {
@@ -140,7 +140,7 @@ class RestApplicationFormAnalysisClientTest {
 
             assertThatThrownBy(() -> client.requestAnalysis(applicationForm()))
                     .isInstanceOf(ResourceAccessException.class);
-            assertThat(requests).hasSize(2);
+            assertThat(requests).hasSize(3);
         });
     }
 
