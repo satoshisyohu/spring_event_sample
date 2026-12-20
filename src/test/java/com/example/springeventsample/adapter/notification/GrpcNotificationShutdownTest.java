@@ -46,8 +46,8 @@ class GrpcNotificationShutdownTest {
                             // 2件目の通知をキューで待たせる
                             "--spring.task.execution.pool.core-size=1",
                             "--notification.sender=grpc",
-                            "--spring.grpc.client.channels.notification.address=localhost:" + server.getPort(),
-                            "--spring.grpc.client.channels.notification.negotiation-type=plaintext");
+                            "--spring.grpc.client.channel.notification.target=localhost:" + server.getPort(),
+                            "--spring.grpc.client.channel.notification.ssl.enabled=false");
             try (context) {
                 var applicationFormService = context.getBean(ApplicationFormService.class);
                 applicationFormService.apply();

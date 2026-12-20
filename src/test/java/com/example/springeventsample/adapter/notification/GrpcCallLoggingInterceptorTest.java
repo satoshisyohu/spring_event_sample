@@ -27,7 +27,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.grpc.autoconfigure.client.GrpcClientAutoConfiguration;
+import org.springframework.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration;
 import org.springframework.grpc.client.GlobalClientInterceptor;
 import org.springframework.grpc.client.GrpcChannelFactory;
 
@@ -126,10 +126,10 @@ class GrpcCallLoggingInterceptorTest {
                 .withPropertyValues(
                         "notification.sender=grpc",
                         "spring.grpc.client.inprocess.enabled=false",
-                        "spring.grpc.client.channels.notification.address=" + address,
-                        "spring.grpc.client.channels.notification.negotiation-type=plaintext",
-                        "spring.grpc.client.channels.other.address=" + address,
-                        "spring.grpc.client.channels.other.negotiation-type=plaintext")
+                        "spring.grpc.client.channel.notification.target=" + address,
+                        "spring.grpc.client.channel.notification.ssl.enabled=false",
+                        "spring.grpc.client.channel.other.target=" + address,
+                        "spring.grpc.client.channel.other.ssl.enabled=false")
                 .withUserConfiguration(NotificationSenderConfig.class, GrpcNotificationConfig.class,
                         GlobalInterceptorConfig.class);
     }

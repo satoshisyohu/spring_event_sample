@@ -1,6 +1,6 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.5.3'
+	id 'org.springframework.boot' version '4.2.1'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'com.google.protobuf' version '0.10.1'
 }
@@ -19,43 +19,41 @@ repositories {
 }
 
 ext {
-	grpcVersion = '1.86.0'
-	// protoc と protobuf-java は同じバージョンにする
-	protobufVersion = '4.36.2'
 	googleAuthVersion = '1.58.0'
-	// Spring Boot 3.5 に対応する最後の系列 (1.x は Spring Boot 4 が必要)
-	springGrpcVersion = '0.12.0'
+	// Spring Boot が管理するバージョンを上書きする。protoc と protoc-gen-grpc-java も同じバージョンにする
+	set('grpc-java.version', '1.86.0')
+	set('protobuf-java.version', '4.36.2')
 }
 
 dependencies {
 	compileOnly 'org.projectlombok:lombok'
 	annotationProcessor 'org.projectlombok:lombok'
-	implementation 'org.springframework.boot:spring-boot-starter-web'
-	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 	runtimeOnly 'com.h2database:h2'
+	runtimeOnly 'org.springframework.boot:spring-boot-h2console'
+	// 分析サービスの呼び出し (RestClient)
+	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 
 	// トレース ID の発行と引き継ぎ。エクスポーターは追加せず、ログの紐づけだけに使う
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-micrometer-tracing-opentelemetry'
 	implementation 'io.micrometer:micrometer-tracing-bridge-otel'
 	// コントローラーの開始と終了のログ
-	implementation 'org.springframework.boot:spring-boot-starter-aop'
-	// 分析の依頼の再送 (@Retryable)
-	implementation 'org.springframework.retry:spring-retry'
+	implementation 'org.springframework.boot:spring-boot-starter-aspectj'
 
-	implementation platform("io.grpc:grpc-bom:${grpcVersion}")
 	implementation 'io.grpc:grpc-protobuf'
 	implementation 'io.grpc:grpc-stub'
 	implementation 'io.grpc:grpc-auth'
 	runtimeOnly 'io.grpc:grpc-netty-shaded'
 	testImplementation 'io.grpc:grpc-inprocess'
-	implementation "com.google.protobuf:protobuf-java:${protobufVersion}"
+	implementation 'com.google.protobuf:protobuf-java'
 	implementation "com.google.auth:google-auth-library-oauth2-http:${googleAuthVersion}"
 	// @ImportGrpcClients でクライアントを作る。starter は grpc-netty を含むため使わず、grpc-netty-shaded だけにする
-	implementation "org.springframework.grpc:spring-grpc-core:${springGrpcVersion}"
-	implementation "org.springframework.grpc:spring-grpc-spring-boot-autoconfigure:${springGrpcVersion}"
+	implementation 'org.springframework.boot:spring-boot-grpc-client'
 }
 
 // .proto はリポジトリ直下の proto/ を Go のサービスと共有する
@@ -69,11 +67,11 @@ sourceSets {
 
 protobuf {
 	protoc {
-		artifact = "com.google.protobuf:protoc:${protobufVersion}"
+		artifact = "com.google.protobuf:protoc:${project.ext['protobuf-java.version']}"
 	}
 	plugins {
 		grpc {
-			artifact = "io.grpc:protoc-gen-grpc-java:${grpcVersion}"
+			artifact = "io.grpc:protoc-gen-grpc-java:${project.ext['grpc-java.version']}"
 		}
 	}
 	generateProtoTasks {

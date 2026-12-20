@@ -6,9 +6,9 @@ import ch.qos.logback.core.AppenderBase;
 import com.example.springeventsample.adapter.notification.v1.BatchSendNotificationsRequest;
 import com.example.springeventsample.adapter.notification.v1.BatchSendNotificationsResponse;
 import com.example.springeventsample.adapter.notification.v1.NotificationServiceGrpc;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import io.grpc.Grpc;
 import io.grpc.InsecureServerCredentials;
@@ -91,8 +91,8 @@ class TracePropagationTest {
                             // 非同期の処理で同じスレッドを使い回し、前のトレース情報が残らないことも確認する
                             "--spring.task.execution.pool.core-size=1",
                             "--notification.sender=grpc",
-                            "--spring.grpc.client.channels.notification.address=localhost:" + server.getPort(),
-                            "--spring.grpc.client.channels.notification.negotiation-type=plaintext",
+                            "--spring.grpc.client.channel.notification.target=localhost:" + server.getPort(),
+                            "--spring.grpc.client.channel.notification.ssl.enabled=false",
                             "--analysis.base-url=http://localhost:" + analysisServer.getAddress().getPort());
             var logs = new JsonLogAppender();
             var rootLogger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
@@ -142,11 +142,11 @@ class TracePropagationTest {
     private static void assertTraceIds(JsonLogAppender logs, String messagePrefix, String... traceIds) {
         List<JsonNode> entries = logs.lines.stream()
                 .map(TracePropagationTest::parse)
-                .filter(entry -> entry.path("message").asText().startsWith(messagePrefix))
+                .filter(entry -> entry.path("message").asString("").startsWith(messagePrefix))
                 .toList();
 
-        assertThat(entries).extracting(entry -> entry.path("traceId").asText()).containsExactly(traceIds);
-        assertThat(entries).extracting(entry -> entry.path("logging.googleapis.com/trace").asText())
+        assertThat(entries).extracting(entry -> entry.path("traceId").asString("")).containsExactly(traceIds);
+        assertThat(entries).extracting(entry -> entry.path("logging.googleapis.com/trace").asString(""))
                 .containsExactly(Arrays.stream(traceIds)
                         .map(id -> "projects/sample-project/traces/" + id)
                         .toArray(String[]::new));
@@ -155,7 +155,7 @@ class TracePropagationTest {
     private static JsonNode parse(String line) {
         try {
             return new ObjectMapper().readTree(line);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new AssertionError(line, e);
         }
     }
