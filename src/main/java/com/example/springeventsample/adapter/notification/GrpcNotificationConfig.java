@@ -14,7 +14,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.grpc.autoconfigure.client.GrpcClientProperties;
+import org.springframework.boot.grpc.client.autoconfigure.GrpcClientProperties;
 import org.springframework.grpc.client.GrpcChannelBuilderCustomizer;
 import org.springframework.grpc.client.GrpcChannelFactory;
 import org.springframework.grpc.client.ImportGrpcClients;
@@ -27,8 +27,8 @@ import java.util.function.Supplier;
  * notification.sender=grpc の場合に、gRPCで通知を送る
  * <p>
  * スタブは {@link ImportGrpcClients} で作る。チャネルの設定 (接続先、TLS) は
- * spring.grpc.client.channels.notification で指定する。トレース情報 (traceparent) は、
- * Spring gRPC が登録する ObservationGrpcClientInterceptor が、呼び出しのメタデータで引き継ぐ
+ * spring.grpc.client.channel.notification で指定する。トレース情報 (traceparent) は、
+ * Spring Boot が登録する ObservationGrpcClientInterceptor が、呼び出しのメタデータで引き継ぐ
  */
 @Slf4j
 @Configuration
@@ -45,7 +45,7 @@ public class GrpcNotificationConfig {
                                                   ObjectProvider<NotificationServiceGrpc.NotificationServiceBlockingStub> stubProvider,
                                                   ObjectProvider<IdTokenProviderLoader> idTokenProviderLoader) {
         var grpc = properties.grpc();
-        var channel = clientProperties.getChannel(NotificationProperties.CHANNEL_NAME);
+        var channel = clientProperties.getChannel().get(NotificationProperties.CHANNEL_NAME);
         grpc.validate(channel);
 
         // スタブを作るとチャネルも作られるため、設定を検証してから取得する
@@ -56,8 +56,8 @@ public class GrpcNotificationConfig {
             stub = stub.withCallCredentials(idTokenCallCredentials(loader.get(), grpc.audience()));
         }
 
-        log.info("通知をgRPCで送信します address={}, tls={}, auth={}, deadline={}",
-                channel.getAddress(), NotificationProperties.Grpc.usesTls(channel), grpc.auth(), grpc.deadline());
+        log.info("通知をgRPCで送信します target={}, tls={}, auth={}, deadline={}",
+                channel.getTarget(), NotificationProperties.Grpc.usesTls(channel), grpc.auth(), grpc.deadline());
 
         return new GrpcNotificationSender(stub, grpc.deadline());
     }

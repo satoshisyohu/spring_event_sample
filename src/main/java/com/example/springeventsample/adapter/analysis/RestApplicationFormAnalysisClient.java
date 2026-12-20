@@ -5,8 +5,7 @@ import com.example.springeventsample.domain.applicationform.ApplicationForm;
 import com.example.springeventsample.service.ApplicationFormAnalysisClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.retry.annotation.Backoff;
-import org.springframework.retry.annotation.Retryable;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
@@ -30,13 +29,13 @@ public class RestApplicationFormAnalysisClient implements ApplicationFormAnalysi
     // ResourceAccessException は、接続の失敗とタイムアウト
     @Override
     @Retryable(
-            retryFor = {
+            includes = {
                     HttpServerErrorException.ServiceUnavailable.class,
                     HttpServerErrorException.GatewayTimeout.class,
                     ResourceAccessException.class
             },
-            maxAttempts = 2,
-            backoff = @Backoff(delay = 500))
+            maxRetries = 1,
+            delay = 500)
     public void requestAnalysis(ApplicationForm applicationForm) {
         analysisApi.requestAnalysis(toRequest(applicationForm));
 

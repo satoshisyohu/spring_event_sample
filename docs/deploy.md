@@ -56,8 +56,8 @@ application-api の環境変数は、ワークフローがデプロイのたび�
 | 環境変数 | 値 |
 |---|---|
 | `NOTIFICATION_SENDER` | `grpc` |
-| `SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_ADDRESS` | `<notification-service のホスト>:443` |
-| `SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE` | `tls` |
+| `SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_TARGET` | `<notification-service のホスト>:443` |
+| `SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED` | `true` |
 | `NOTIFICATION_GRPC_AUTH` | `google-id-token` |
 | `NOTIFICATION_GRPC_AUDIENCE` | `https://<notification-service のホスト>` |
 | `NOTIFICATION_GRPC_DEADLINE` | 任意。同じ名前のリポジトリ変数がある場合のみ設定 |

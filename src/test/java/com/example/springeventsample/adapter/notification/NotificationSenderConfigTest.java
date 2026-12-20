@@ -12,9 +12,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
-import org.springframework.grpc.autoconfigure.client.GrpcClientAutoConfiguration;
-import org.springframework.grpc.autoconfigure.client.GrpcClientProperties;
-import org.springframework.grpc.client.NegotiationType;
+import org.springframework.boot.grpc.client.autoconfigure.GrpcClientAutoConfiguration;
+import org.springframework.boot.grpc.client.autoconfigure.GrpcClientProperties;
 
 import java.time.Duration;
 import java.util.HashMap;
@@ -65,9 +64,9 @@ class NotificationSenderConfigTest {
             assertThat(context).hasSingleBean(GrpcNotificationSender.class);
 
             var channel = notificationChannel(context);
-            assertThat(channel.getAddress()).isEqualTo("localhost:8081");
+            assertThat(channel.getTarget()).isEqualTo("localhost:8081");
             // TLS を既定にする
-            assertThat(channel.getNegotiationType()).isEqualTo(NegotiationType.TLS);
+            assertThat(NotificationProperties.Grpc.usesTls(channel)).isTrue();
             var grpc = context.getBean(NotificationProperties.class).grpc();
             assertThat(grpc.auth()).isEqualTo(NotificationProperties.AuthType.NONE);
             assertThat(grpc.deadline()).isEqualTo(Duration.ofSeconds(10));
@@ -79,8 +78,8 @@ class NotificationSenderConfigTest {
     void CloudRunの環境変数で設定できる() {
         Map<String, Object> variables = new HashMap<>(Map.of(
                 "NOTIFICATION_SENDER", "grpc",
-                "SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_ADDRESS", "notification.example:443",
-                "SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE", "tls",
+                "SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_TARGET", "notification.example:443",
+                "SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED", "true",
                 "NOTIFICATION_GRPC_AUTH", "google-id-token",
                 "NOTIFICATION_GRPC_AUDIENCE", "https://notification.example",
                 "NOTIFICATION_GRPC_DEADLINE", "15s"));
@@ -88,8 +87,8 @@ class NotificationSenderConfigTest {
         withEnvironmentVariables(variables).run(context -> {
             assertThat(context).hasSingleBean(GrpcNotificationSender.class);
             var channel = notificationChannel(context);
-            assertThat(channel.getAddress()).isEqualTo("notification.example:443");
-            assertThat(channel.getNegotiationType()).isEqualTo(NegotiationType.TLS);
+            assertThat(channel.getTarget()).isEqualTo("notification.example:443");
+            assertThat(NotificationProperties.Grpc.usesTls(channel)).isTrue();
             assertThat(context.getBean(NotificationProperties.class).grpc()).isEqualTo(
                     new NotificationProperties.Grpc(NotificationProperties.AuthType.GOOGLE_ID_TOKEN,
                             "https://notification.example", Duration.ofSeconds(15)));
@@ -101,7 +100,7 @@ class NotificationSenderConfigTest {
     void 手元では環境変数でTLSを使わない設定にできる() {
         withEnvironmentVariables(Map.of(
                 "NOTIFICATION_SENDER", "grpc",
-                "SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE", "plaintext"))
+                "SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED", "false"))
                 .run(context -> {
                     assertThat(context).hasSingleBean(GrpcNotificationSender.class);
                     assertThat(NotificationProperties.Grpc.usesTls(notificationChannel(context))).isFalse();
@@ -110,8 +109,8 @@ class NotificationSenderConfigTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-            spring.grpc.client.channels.notification.address=                       | spring.grpc.client.channels.notification.address
-            spring.grpc.client.channels.notification.address=https://example.com    | spring.grpc.client.channels.notification.address
+            spring.grpc.client.channel.notification.target=                       | spring.grpc.client.channel.notification.target
+            spring.grpc.client.channel.notification.target=https://example.com    | spring.grpc.client.channel.notification.target
             notification.grpc.deadline=0s                   | notification.grpc.deadline
             notification.grpc.deadline=-1s                  | notification.grpc.deadline
             """)
@@ -126,7 +125,7 @@ class NotificationSenderConfigTest {
     void IDトークン認証はTLSが必要() {
         runner.withPropertyValues("notification.sender=grpc", "notification.grpc.auth=google-id-token",
                         "notification.grpc.audience=https://notification.example",
-                        "spring.grpc.client.channels.notification.negotiation-type=plaintext")
+                        "spring.grpc.client.channel.notification.ssl.enabled=false")
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).rootCause().hasMessageContaining("TLS が必要です");
@@ -152,15 +151,15 @@ class NotificationSenderConfigTest {
                         StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, variables)));
     }
 
-    private static GrpcClientProperties.ChannelConfig notificationChannel(ApplicationContext context) {
-        return context.getBean(GrpcClientProperties.class).getChannel(NotificationProperties.CHANNEL_NAME);
+    private static GrpcClientProperties.Channel notificationChannel(ApplicationContext context) {
+        return context.getBean(GrpcClientProperties.class).getChannel().get(NotificationProperties.CHANNEL_NAME);
     }
 
     @ParameterizedTest
     @CsvSource({
             "notification.sender=grcp, notification.sender",
             "notification.grpc.auth=unknown, notification.grpc.auth",
-            "spring.grpc.client.channels.notification.negotiation-type=unknown, negotiation-type"
+            "spring.grpc.client.channel.notification.ssl.enabled=unknown, ssl.enabled"
     })
     void 未定義の値を指定すると起動に失敗する(String property, String name) {
         runner.withPropertyValues("notification.sender=grpc", property).run(context -> {

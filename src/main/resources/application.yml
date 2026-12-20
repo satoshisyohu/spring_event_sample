@@ -25,13 +25,14 @@ spring:
         await-termination-period: 6s
   grpc:
     client:
-      channels:
+      channel:
         # 通知サービスへの接続。notification.sender=grpc の場合のみ使う
         notification:
           # host:port
-          address: localhost:8081
-          # Spring gRPC の既定は plaintext のため、TLS を既定にする。手元では plaintext を指定する
-          negotiation-type: tls
+          target: localhost:8081
+          # Spring Boot の既定では TLS を使わないため、TLS を既定にする。手元では false を指定する
+          ssl:
+            enabled: true
 
 # Actuator はトレースの自動設定に使う。エンドポイントは公開しない
 management:
@@ -44,7 +45,7 @@ management:
         enabled: false
 
 notification:
-  # logging または grpc。grpc の設定は NotificationProperties と spring.grpc.client.channels.notification を参照
+  # logging または grpc。grpc の設定は NotificationProperties と spring.grpc.client.channel.notification を参照
   sender: logging
 
 analysis:

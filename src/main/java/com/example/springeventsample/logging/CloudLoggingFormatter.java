@@ -2,12 +2,10 @@ package com.example.springeventsample.logging;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.logging.structured.StructuredLogFormatter;
 import org.springframework.core.env.Environment;
 
-import java.io.UncheckedIOException;
 import java.util.LinkedHashMap;
 
 /**
@@ -51,11 +49,7 @@ public class CloudLoggingFormatter implements StructuredLogFormatter<ILoggingEve
             entry.put("stack_trace", ThrowableProxyUtil.asString(event.getThrowableProxy()));
         }
 
-        try {
-            return OBJECT_MAPPER.writeValueAsString(entry) + "\n";
-        } catch (JsonProcessingException e) {
-            throw new UncheckedIOException(e);
-        }
+        return OBJECT_MAPPER.writeValueAsString(entry) + "\n";
     }
 
     private static String severity(ILoggingEvent event) {

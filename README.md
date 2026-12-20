@@ -115,10 +115,10 @@ cd notification-service
 make run
 ```
 
-2 つ目のターミナルで、アプリケーションを起動します。手元では TLS を使わないため、`SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE=plaintext` が必要です。
+2 つ目のターミナルで、アプリケーションを起動します。手元では TLS を使わないため、`SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED=false` が必要です。
 
 ```bash
-NOTIFICATION_SENDER=grpc SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE=plaintext ./gradlew bootRun
+NOTIFICATION_SENDER=grpc SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED=false ./gradlew bootRun
 ```
 
 申し込むと、通知サービスのログに「通知を受け付けました」と「通知送信」が出力されます。
@@ -126,13 +126,13 @@ NOTIFICATION_SENDER=grpc SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYP
 | 環境変数 | 既定値 | 内容 |
 |---|---|---|
 | `NOTIFICATION_SENDER` | `logging` | `logging` または `grpc` |
-| `SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_ADDRESS` | `localhost:8081` | 接続先 (`host:port`) |
-| `SPRING_GRPC_CLIENT_CHANNELS_NOTIFICATION_NEGOTIATIONTYPE` | `tls` | TLS を使わない場合は `plaintext` |
+| `SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_TARGET` | `localhost:8081` | 接続先 (`host:port`) |
+| `SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED` | `true` | TLS を使わない場合は `false` |
 | `NOTIFICATION_GRPC_AUTH` | `none` | `none` または `google-id-token` (Cloud Run のサービス間認証) |
 | `NOTIFICATION_GRPC_AUDIENCE` | なし | `google-id-token` の場合は必須。接続先の URL |
 | `NOTIFICATION_GRPC_DEADLINE` | `10s` | 1 回の呼び出しの期限 |
 
-gRPC のクライアントは、Spring gRPC の `@ImportGrpcClients` で作ります (`GrpcNotificationConfig`)。接続先と TLS は、Spring gRPC のチャネルの設定 (`spring.grpc.client.channels.notification`) で指定します。Spring gRPC のその他の設定 (keep-alive など) も、同じ場所で指定できます。
+gRPC のクライアントは、Spring gRPC の `@ImportGrpcClients` で作ります (`GrpcNotificationConfig`)。接続先と TLS は、Spring Boot のチャネルの設定 (`spring.grpc.client.channel.notification`) で指定します。チャネルのその他の設定 (keep-alive など) も、同じ場所で指定できます。
 
 通知サービスへの呼び出しは、`GrpcCallLoggingInterceptor` がメソッド、ステータス、所要時間をログに出力します。インターセプターの適用範囲は、次のように使い分けます。
 
