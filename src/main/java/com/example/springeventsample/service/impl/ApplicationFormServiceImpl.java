@@ -1,15 +1,11 @@
 package com.example.springeventsample.service.impl;
 
-import com.example.springeventsample.adapter.entity.ApplicationFormEntity;
-import com.example.springeventsample.adapter.grpc.CustomerQuery;
-import com.example.springeventsample.adapter.repository.ApplicationFormRepository;
-import com.example.springeventsample.code.ApplicationStatus;
-import com.example.springeventsample.code.TransactionType;
-import com.example.springeventsample.domain.rule.EligibilityRule;
-import com.example.springeventsample.dto.EligibilityContext;
+import com.example.springeventsample.domain.applicationform.ApplicationFormDomainService;
+import com.example.springeventsample.domain.applicationform.ApplicationFormUpdatedEvent;
+import com.example.springeventsample.domain.eligibility.EligibilityContext;
 import com.example.springeventsample.dto.ApplicationFormResponseDto;
-import com.example.springeventsample.event.ApplicationFormUpdatedEvent;
 import com.example.springeventsample.service.ApplicationFormService;
+import com.example.springeventsample.service.CustomerQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -25,8 +21,7 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     private static final String OPERATOR = "system";
 
     private final CustomerQuery customerQuery;
-    private final EligibilityRule<EligibilityContext> eligibilityRule;
-    private final ApplicationFormRepository applicationFormRepository;
+    private final ApplicationFormDomainService applicationFormDomainService;
     private final ApplicationEventPublisher eventPublisher;
 
     @Override
@@ -34,15 +29,11 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     public ApplicationFormResponseDto apply() {
 
         var context = new EligibilityContext(customerQuery.findCustomer());
-        var status = eligibilityRule.validate(TransactionType.APPLICATION, context)
-                ? ApplicationStatus.APPLIED
-                : ApplicationStatus.REJECTED;
+        var applied = applicationFormDomainService.apply(context, OPERATOR, LocalDateTime.now());
 
-        var saved = applicationFormRepository.save(
-                ApplicationFormEntity.apply(status, OPERATOR, LocalDateTime.now()));
+        // リスナーはコミット後に動くため、トランザクションの中で Publish する
+        eventPublisher.publishEvent(new ApplicationFormUpdatedEvent(applied));
 
-        eventPublisher.publishEvent(new ApplicationFormUpdatedEvent(saved));
-
-        return new ApplicationFormResponseDto(saved.getId(), saved.getStatus());
+        return new ApplicationFormResponseDto(applied.id(), applied.status());
     }
 }

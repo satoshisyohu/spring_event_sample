@@ -1,6 +1,6 @@
 package com.example.springeventsample.dto;
 
-import com.example.springeventsample.code.ApplicationStatus;
+import com.example.springeventsample.domain.applicationform.ApplicationStatus;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 

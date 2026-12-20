@@ -1,7 +1,7 @@
 package com.example.springeventsample.adapter.notification;
 
-import com.example.springeventsample.notification.Notification;
-import com.example.springeventsample.notification.NotificationSender;
+import com.example.springeventsample.domain.notification.Notification;
+import com.example.springeventsample.domain.notification.NotificationSender;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;

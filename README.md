@@ -8,10 +8,11 @@ SpringEvent を使った非同期通知のサンプルです。
 
 ## 設計の考え方
 
-- **イベントは起きた事実を表す。** イベントは通知を知りません。更新後の Entity を持つだけで、通知 ID は持ちません。
+- **イベントは起きた事実を表す。** イベントは通知を知りません。更新後の申し込み (`ApplicationForm`) を持つだけで、通知 ID は持ちません。
 - **通知するかどうかと内容は、通知側で決める。** `NotificationPolicy` がイベントを通知に変換します。通知しないこともできます。
 - **通知の本文は、別アプリケーションの責務。** このアプリケーションは、通知 ID と可変文言を渡します。
-- **可変文言は、原則として更新後の Entity から取得する。**
+- **可変文言は、原則として更新後の申し込みから取得する。**
+- **登録と Publish を分ける。** 適格判定と登録は `ApplicationFormDomainService` が行い、登録した申し込みを返します。トランザクションの開始、イベントの Publish、レスポンスへの変換は `ApplicationFormServiceImpl` が行います。
 
 ## 処理の流れ
 
@@ -95,7 +96,7 @@ curl -X POST http://localhost:8080/applications
 | OK | `APPLIED` | 200 | `APPLICATION_ACCEPTED` |
 | NG | `REJECTED` | 200 | `APPLICATION_REJECTED` |
 
-顧客情報は常に `ACTIVE` を返す仮実装です。手元で NG を試す場合は、`CustomerQuery` が返す値を `SUSPENDED` などに変更してください。
+顧客情報は常に `ACTIVE` を返す仮実装です。手元で NG を試す場合は、`CustomerQueryImpl` が返す値を `SUSPENDED` などに変更してください。
 
 ### 通知サービスに gRPC で送る
 
@@ -194,12 +195,17 @@ go test ./...
 
 | パッケージ | 役割 |
 |---|---|
-| `controller` / `service` | 申し込みの受け付けと登録、イベントの発行 |
-| `domain.rule` / `config` | 適格判定。非同期処理の有効化 (`AsyncConfig`) も `config` にあります |
-| `event` | 起きた事実を表すイベント |
+| `controller` / `dto` | API の入口と、レスポンスの形式 |
+| `service` | トランザクションの開始、イベントの Publish、共通リスナー (`NotificationEventListener`)、顧客情報の取得のインターフェース (`CustomerQuery`) |
+| `domain.applicationform` | 申し込み、申し込みの登録、申し込みのイベント、保存先のインターフェース (`ApplicationFormRepository`) |
+| `domain.customer` | 顧客 |
+| `domain.notification` | 通知ルール、通知内容、送信のインターフェース (`NotificationSender`) |
+| `domain.eligibility` | 適格判定 (`EligibilityDomainService`) と、判定のルール、基準値 |
+| `config` | 非同期処理の有効化 (`AsyncConfig`) |
 | `logging` | コントローラーの開始と終了のログ、Cloud Logging 向けの JSON 形式 |
-| `notification` | 共通リスナー、通知ルール、通知内容、送信のインターフェース |
-| `adapter` | DB、顧客情報の取得 (仮実装)、通知の送信 (ログ出力または gRPC) |
+| `adapter` | インターフェースの実装。DB、顧客情報の取得 (仮実装)、通知の送信 (ログ出力または gRPC) |
+
+`domain` は、`service`、`adapter`、`dto` などの外側のパッケージに依存しません。DB や通知の送信が必要な場合は、`domain` にインターフェースを置き、`adapter` で実装します。
 
 `adapter.grpc` は名前だけで、gRPC の通信はしていません。通知を gRPC で送るコードは `adapter.notification` にあります。
 
@@ -229,14 +235,14 @@ public class SampleNotificationPolicy implements NotificationPolicy<ApplicationF
     @Override
     public Optional<Notification> toNotification(ApplicationFormUpdatedEvent event) {
         var applicationForm = event.applicationForm();
-        if (applicationForm.getStatus() != ApplicationStatus.REJECTED) {
+        if (applicationForm.status() != ApplicationStatus.REJECTED) {
             return Optional.empty(); // 通知しない
         }
         return Optional.of(new Notification(
                 NotificationId.APPLICATION_REJECTED, // 追加する通知の ID に置き換える
-                String.valueOf(applicationForm.getId()),
+                String.valueOf(applicationForm.id()),
                 Map.of(), // 可変文言
-                applicationForm.getUpdatedAt()));
+                applicationForm.updatedAt()));
     }
 }
 ```
@@ -253,7 +259,7 @@ public class SampleNotificationPolicy implements NotificationPolicy<ApplicationF
 
 - **トランザクション外で発行したイベントは通知されません。** 例外も発生しません。
 - **通知は失われる可能性があります。** 再送の仕組みはありません。送信に失敗した場合はログを残すだけです。通知前にアプリケーションが停止した場合も、失われる可能性があります。確実に届ける必要がある場合は、Transactional Outbox などを検討してください。
-- **イベントの Entity は参照だけにしてください。** 値のコピーではなく、同じオブジェクトを別スレッドに渡します。発行後に変更すると、通知内容に影響する可能性があります。遅延読み込みの関連を追加した場合は、通知側で読み込みに失敗することがあります。
+- **イベントに Entity を渡さないでください。** イベントは別スレッドで処理します。Entity を渡すと、Publish 後の変更が通知内容に影響したり、遅延読み込みの関連を通知側で読み込めなかったりする可能性があります。`ApplicationForm` のような不変のオブジェクトに、必要な値を移して渡します。
 - **スレッドプールは、停止時の待機以外は Spring Boot の標準設定です。** 停止時は非同期の通知の完了を最大 6 秒待ちます。キューに上限はないため、本番で使う場合は検討してください。
 - **通知サービスのキューはメモリ上にあります。** 上限は 100 件で、インスタンスごとに独立しています。送信に失敗した場合は再送しません。停止時は残りを送り、送りきれなかった通知はログに残します。異常終了や強制終了の場合は、ログに残らないまま失われます。
 - **通知サービスが受け付けられない場合も、再送しません。** キューが満杯 (`RESOURCE_EXHAUSTED`)、停止中 (`UNAVAILABLE`)、期限切れなどの場合、Java 側はログを残すだけです。

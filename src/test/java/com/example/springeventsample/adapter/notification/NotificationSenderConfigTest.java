@@ -1,6 +1,6 @@
 package com.example.springeventsample.adapter.notification;
 
-import com.example.springeventsample.notification.NotificationSender;
+import com.example.springeventsample.domain.notification.NotificationSender;
 import com.google.auth.oauth2.IdTokenProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
