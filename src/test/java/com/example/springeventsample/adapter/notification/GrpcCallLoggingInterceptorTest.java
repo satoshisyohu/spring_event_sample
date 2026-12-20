@@ -2,8 +2,8 @@ package com.example.springeventsample.adapter.notification;
 
 import com.example.springeventsample.adapter.notification.v1.BatchSendNotificationsRequest;
 import com.example.springeventsample.adapter.notification.v1.NotificationServiceGrpc;
-import com.example.springeventsample.notification.Notification;
-import com.example.springeventsample.notification.NotificationId;
+import com.example.springeventsample.domain.notification.Notification;
+import com.example.springeventsample.domain.notification.NotificationId;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
 import io.grpc.ClientCall;

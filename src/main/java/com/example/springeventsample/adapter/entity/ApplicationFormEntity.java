@@ -1,6 +1,6 @@
 package com.example.springeventsample.adapter.entity;
 
-import com.example.springeventsample.code.ApplicationStatus;
+import com.example.springeventsample.domain.applicationform.ApplicationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

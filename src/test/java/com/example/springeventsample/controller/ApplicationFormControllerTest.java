@@ -1,9 +1,9 @@
 package com.example.springeventsample.controller;
 
-import com.example.springeventsample.adapter.grpc.CustomerQuery;
-import com.example.springeventsample.adapter.repository.ApplicationFormRepository;
-import com.example.springeventsample.code.ApplicationStatus;
-import com.example.springeventsample.dto.Customer;
+import com.example.springeventsample.adapter.repository.ApplicationFormJpaRepository;
+import com.example.springeventsample.domain.applicationform.ApplicationStatus;
+import com.example.springeventsample.domain.customer.Customer;
+import com.example.springeventsample.service.CustomerQuery;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +26,7 @@ class ApplicationFormControllerTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private ApplicationFormRepository repository;
+    private ApplicationFormJpaRepository repository;
 
     @MockitoSpyBean
     private CustomerQuery customerQuery;

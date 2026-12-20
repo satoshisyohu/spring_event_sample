@@ -3,10 +3,11 @@ package com.example.springeventsample.adapter.notification;
 import com.example.springeventsample.adapter.notification.v1.BatchSendNotificationsRequest;
 import com.example.springeventsample.adapter.notification.v1.NotificationServiceGrpc;
 import com.example.springeventsample.adapter.notification.v1.SendNotificationRequest;
-import com.example.springeventsample.notification.Notification;
-import com.example.springeventsample.notification.NotificationSender;
+import com.example.springeventsample.domain.notification.Notification;
+import com.example.springeventsample.domain.notification.NotificationSender;
 import com.google.protobuf.Timestamp;
 import io.grpc.ManagedChannel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit;
  * 失敗した場合は {@link io.grpc.StatusRuntimeException} を送出する。再送はしない
  */
 @Slf4j
+@RequiredArgsConstructor
 public class GrpcNotificationSender implements NotificationSender, AutoCloseable {
 
     /**
@@ -34,11 +36,6 @@ public class GrpcNotificationSender implements NotificationSender, AutoCloseable
     private final NotificationServiceGrpc.NotificationServiceBlockingStub stub;
 
     private final Duration deadline;
-
-    GrpcNotificationSender(NotificationServiceGrpc.NotificationServiceBlockingStub stub, Duration deadline) {
-        this.stub = stub;
-        this.deadline = deadline;
-    }
 
     /**
      * 上限の件数ごとに分けて送る。一部の呼び出しが失敗しても残りは送り、最初の失敗を送出する
