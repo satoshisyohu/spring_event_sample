@@ -1,11 +1,15 @@
 package com.example.springeventsample.service.impl;
 
 import com.example.springeventsample.domain.applicationform.ApplicationFormDomainService;
+import com.example.springeventsample.domain.applicationform.ApplicationFormNotFoundException;
+import com.example.springeventsample.domain.applicationform.ApplicationFormRepository;
 import com.example.springeventsample.domain.applicationform.ApplicationFormUpdatedEvent;
 import com.example.springeventsample.domain.eligibility.EligibilityContext;
+import com.example.springeventsample.dto.ApplicationFormDetailResponseDto;
 import com.example.springeventsample.dto.ApplicationFormResponseDto;
 import com.example.springeventsample.service.ApplicationFormService;
 import com.example.springeventsample.service.CustomerQuery;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -25,6 +29,7 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     private final ApplicationFormDomainService applicationFormDomainService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final ApplicationFormRepository applicationFormRepository;
 
     @Override
     @Transactional
@@ -37,5 +42,11 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
         eventPublisher.publishEvent(new ApplicationFormUpdatedEvent(applied));
 
         return new ApplicationFormResponseDto(applied.id(), applied.status());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ApplicationFormDetailResponseDto get(@NotNull final Long applicationId) {
+        throw new UnsupportedOperationException();
     }
 }
