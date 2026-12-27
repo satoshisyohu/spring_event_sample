@@ -37,7 +37,9 @@ class ApiExceptionHandlerTest {
 
         mockMvc.perform(post("/applications"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(content().json("{\"errorMessage\":\"システムエラーが発生しました\"}", JsonCompareMode.STRICT));
+                .andExpect(content().json(
+                        "{\"errorCode\":\"SYSTEM_ERROR\",\"errorMessage\":\"システムエラーが発生しました\"}",
+                        JsonCompareMode.STRICT));
 
         assertThat(output).contains("リクエストの処理に失敗しました status=500", "テスト用の内部情報");
     }
@@ -47,7 +49,8 @@ class ApiExceptionHandlerTest {
         mockMvc.perform(get("/applications"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(header().string(HttpHeaders.ALLOW, "POST"))
-                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$.errorCode").value("METHOD_NOT_ALLOWED"))
                 .andExpect(jsonPath("$.errorMessage").isNotEmpty());
     }
 
@@ -55,7 +58,8 @@ class ApiExceptionHandlerTest {
     void 存在しないパスは404のまま共通の形式で返す() throws Exception {
         mockMvc.perform(get("/unknown"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"))
                 .andExpect(jsonPath("$.errorMessage").isNotEmpty());
     }
 }

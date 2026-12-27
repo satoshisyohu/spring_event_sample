@@ -31,7 +31,7 @@ public class RestApplicationFormAnalysisClient implements ApplicationFormAnalysi
         return new AnalysisRequest(
                 applicationForm.id(),
                 applicationForm.status().name(),
-                // appliedAt は LocalDateTime.now() で作るため、システムのタイムゾーンで変換する
+                // appliedAt は システムのタイムゾーンの Clock で作るため、同じタイムゾーンで変換する
                 applicationForm.appliedAt().atZone(ZoneId.systemDefault()).toInstant());
     }
 }

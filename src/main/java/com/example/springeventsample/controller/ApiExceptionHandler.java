@@ -24,6 +24,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
+    private static final String UNEXPECTED_ERROR_CODE = "SYSTEM_ERROR";
+
     private static final String UNEXPECTED_ERROR_MESSAGE = "システムエラーが発生しました";
 
     @ExceptionHandler(Exception.class)
@@ -51,9 +53,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             @NotNull final HttpStatusCode status,
             @NotNull final WebRequest request) {
         // 5xx の原因は呼び出し元に返さず、ログだけに残す
-        var message = !status.is5xxServerError() && body instanceof ProblemDetail problem
-                ? problem.getDetail()
-                : UNEXPECTED_ERROR_MESSAGE;
-        return new ResponseEntity<>(new ErrorResponseDto(message), headers, status);
+        var error = !status.is5xxServerError()
+                && status instanceof HttpStatus httpStatus
+                && body instanceof ProblemDetail problem
+                ? new ErrorResponseDto(httpStatus.name(), problem.getDetail())
+                : new ErrorResponseDto(UNEXPECTED_ERROR_CODE, UNEXPECTED_ERROR_MESSAGE);
+        return new ResponseEntity<>(error, headers, status);
     }
 }
