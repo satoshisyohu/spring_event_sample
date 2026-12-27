@@ -1,5 +1,6 @@
 package com.example.springeventsample.controller;
 
+import com.example.springeventsample.domain.applicationform.ApplicationFormNotFoundException;
 import com.example.springeventsample.dto.ErrorResponseDto;
 import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<Object> handleUnexpected(@NotNull final Exception e, @NotNull final WebRequest request) {
         return handleExceptionInternal(e, null, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
+    }
+
+    @ExceptionHandler(ApplicationFormNotFoundException.class)
+    ResponseEntity<ErrorResponseDto> handleApplicationFormNotFound(@NotNull final ApplicationFormNotFoundException e) {
+        return new ResponseEntity<>(new ErrorResponseDto(e.getErrorCode(), e.getMessage()), HttpStatus.NOT_FOUND);
     }
 
     @Override

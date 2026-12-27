@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * 申込みをDBに保存する。JPAのEntityは、adapter パッケージの外に渡さない
@@ -25,6 +26,11 @@ public class ApplicationFormRepositoryImpl implements ApplicationFormRepository 
             @NotNull final String operator,
             @NotNull final LocalDateTime now) {
         return toDomain(jpaRepository.save(ApplicationFormEntity.apply(status, operator, now)));
+    }
+
+    @Override
+    public Optional<ApplicationForm> findById(@NotNull final Long id) {
+        return jpaRepository.findById(id).map(ApplicationFormRepositoryImpl::toDomain);
     }
 
     private static ApplicationForm toDomain(@NotNull final ApplicationFormEntity entity) {

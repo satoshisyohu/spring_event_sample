@@ -1,6 +1,9 @@
 package com.example.springeventsample.service;
 
+import com.example.springeventsample.domain.applicationform.ApplicationFormNotFoundException;
+import com.example.springeventsample.dto.ApplicationFormDetailResponseDto;
 import com.example.springeventsample.dto.ApplicationFormResponseDto;
+import jakarta.validation.constraints.NotNull;
 
 public interface ApplicationFormService {
     /**
@@ -11,4 +14,12 @@ public interface ApplicationFormService {
      * @return 登録した申込みのIDとステータス
      */
     ApplicationFormResponseDto apply();
+
+    /**
+     * 申込みを1件取得する
+     *
+     * @return 申込みのID、ステータス、申込み日時
+     * @throws ApplicationFormNotFoundException 指定したIDの申込みがない場合
+     */
+    ApplicationFormDetailResponseDto get(@NotNull Long applicationId);
 }
