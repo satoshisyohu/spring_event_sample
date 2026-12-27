@@ -1,5 +1,6 @@
 package com.example.springeventsample.stub;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,7 +24,7 @@ public class AnalysisStubController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public void accept(@RequestBody AnalysisRequest request) {
+    public void accept(@NotNull final @RequestBody AnalysisRequest request) {
         log.info("[スタブ] 分析の依頼を受け付けました applicationId={}, status={}, appliedAt={}",
                 request.applicationId(), request.status(), request.appliedAt());
     }

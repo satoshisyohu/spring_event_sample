@@ -1,6 +1,7 @@
 package com.example.springeventsample.domain.notification;
 
 import com.example.springeventsample.domain.applicationform.ApplicationFormUpdatedEvent;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -15,7 +16,7 @@ public class ApplicationFormNotificationPolicy implements NotificationPolicy<App
     }
 
     @Override
-    public Optional<Notification> toNotification(ApplicationFormUpdatedEvent event) {
+    public Optional<Notification> toNotification(@NotNull final ApplicationFormUpdatedEvent event) {
         var applicationForm = event.applicationForm();
         var notificationId = switch (applicationForm.status()) {
             case APPLIED -> NotificationId.APPLICATION_ACCEPTED;

@@ -7,6 +7,9 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.service.annotation.HttpExchange;
 import org.springframework.web.service.annotation.PostExchange;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+
 import java.time.Instant;
 
 /**
@@ -33,7 +36,7 @@ interface AnalysisApi {
             maxRetries = 2,
             delay = 500,
             timeout = 30_000)
-    void requestAnalysis(@RequestBody AnalysisRequest request);
+    void requestAnalysis(@NotNull final @RequestBody AnalysisRequest request);
 
     record AnalysisRequest(
             Long applicationId,

@@ -1,5 +1,6 @@
 package com.example.springeventsample.adapter.analysis;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpRequest;
 import org.springframework.http.client.ClientHttpRequestExecution;
@@ -18,7 +19,10 @@ import java.time.Duration;
 class RestCallLoggingInterceptor implements ClientHttpRequestInterceptor {
 
     @Override
-    public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
+    public ClientHttpResponse intercept(
+            @NotNull final HttpRequest request,
+            @NotNull final byte[] body,
+            @NotNull final ClientHttpRequestExecution execution)
             throws IOException {
         var startedAt = System.nanoTime();
         try {
@@ -32,7 +36,7 @@ class RestCallLoggingInterceptor implements ClientHttpRequestInterceptor {
         }
     }
 
-    private static void log(HttpRequest request, String status, long startedAt) {
+    private static void log(@NotNull final HttpRequest request, @NotNull final String status, final long startedAt) {
         log.info("REST呼び出し method={}, path={}, status={}, elapsedMillis={}",
                 request.getMethod(), request.getURI().getPath(), status,
                 Duration.ofNanos(System.nanoTime() - startedAt).toMillis());

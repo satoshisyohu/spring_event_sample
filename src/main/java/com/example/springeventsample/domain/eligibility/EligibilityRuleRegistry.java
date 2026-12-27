@@ -1,5 +1,6 @@
 package com.example.springeventsample.domain.eligibility;
 
+import jakarta.validation.constraints.NotNull;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -15,14 +16,14 @@ public class EligibilityRuleRegistry {
 
     private final Map<TransactionType, EligibilityRuleSet> ruleSets;
 
-    public EligibilityRuleRegistry(List<EligibilityRule> rules) {
+    public EligibilityRuleRegistry(@NotNull final List<EligibilityRule> rules) {
         var rulesById = rules.stream()
                 .collect(Collectors.toMap(EligibilityRule::ruleId, Function.identity()));
         ruleSets = Map.of(TransactionType.APPLICATION, new EligibilityRuleSet(
                 new ApplicationFormCriteria(), List.of(rulesById.get(RuleId.CUSTOMER_STATUS))));
     }
 
-    public EligibilityRuleSet get(TransactionType type) {
+    public EligibilityRuleSet get(@NotNull final TransactionType type) {
         var ruleSet = ruleSets.get(type);
         if (ruleSet == null) {
             throw new IllegalArgumentException("Unsupported transaction type: " + type);

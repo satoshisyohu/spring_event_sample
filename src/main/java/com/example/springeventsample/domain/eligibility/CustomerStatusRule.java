@@ -1,5 +1,6 @@
 package com.example.springeventsample.domain.eligibility;
 
+import jakarta.validation.constraints.NotNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -14,7 +15,7 @@ public class CustomerStatusRule implements EligibilityRule {
     }
 
     @Override
-    public boolean isSatisfied(EligibilityContext context, EligibilityCriteria criteria) {
+    public boolean isSatisfied(@NotNull final EligibilityContext context, @NotNull final EligibilityCriteria criteria) {
         return context.getCustomer().hasStatusIn(criteria.getCustomerStatus());
     }
 }

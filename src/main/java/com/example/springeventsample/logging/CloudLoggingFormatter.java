@@ -2,6 +2,7 @@ package com.example.springeventsample.logging;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import jakarta.validation.constraints.NotNull;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.boot.logging.structured.StructuredLogFormatter;
 import org.springframework.core.env.Environment;
@@ -20,12 +21,12 @@ public class CloudLoggingFormatter implements StructuredLogFormatter<ILoggingEve
     // 指定すると、Cloud Logging がログをトレースに関連付けられる形式にする
     private final String projectId;
 
-    public CloudLoggingFormatter(Environment environment) {
+    public CloudLoggingFormatter(@NotNull final Environment environment) {
         this.projectId = environment.getProperty("GOOGLE_CLOUD_PROJECT", "");
     }
 
     @Override
-    public String format(ILoggingEvent event) {
+    public String format(@NotNull final ILoggingEvent event) {
         var entry = new LinkedHashMap<String, Object>();
         entry.put("time", event.getInstant().toString());
         entry.put("severity", severity(event));
@@ -52,7 +53,7 @@ public class CloudLoggingFormatter implements StructuredLogFormatter<ILoggingEve
         return OBJECT_MAPPER.writeValueAsString(entry) + "\n";
     }
 
-    private static String severity(ILoggingEvent event) {
+    private static String severity(@NotNull final ILoggingEvent event) {
         return switch (event.getLevel().toString()) {
             case "ERROR" -> "ERROR";
             case "WARN" -> "WARNING";

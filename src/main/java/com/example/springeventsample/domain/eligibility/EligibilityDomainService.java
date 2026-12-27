@@ -1,5 +1,6 @@
 package com.example.springeventsample.domain.eligibility;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -15,7 +16,7 @@ public class EligibilityDomainService {
     /**
      * 対象のルールをすべて満たす場合に、適格とする
      */
-    public boolean isEligible(TransactionType type, EligibilityContext context) {
+    public boolean isEligible(@NotNull final TransactionType type, @NotNull final EligibilityContext context) {
         var ruleSet = ruleRegistry.get(type);
         return ruleSet.rules().stream().allMatch(rule -> rule.isSatisfied(context, ruleSet.criteria()));
     }

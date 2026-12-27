@@ -4,6 +4,7 @@ import com.example.springeventsample.domain.DomainEvent;
 import com.example.springeventsample.domain.notification.Notification;
 import com.example.springeventsample.domain.notification.NotificationPolicy;
 import com.example.springeventsample.domain.notification.NotificationSender;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -30,7 +31,7 @@ public class NotificationEventListener {
      */
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void handle(DomainEvent event) {
+    public void handle(@NotNull final DomainEvent event) {
         var notifications = policies.stream()
                 .flatMap(policy -> evaluate(policy, event).stream())
                 .toList();
@@ -45,7 +46,9 @@ public class NotificationEventListener {
         }
     }
 
-    private Optional<Notification> evaluate(NotificationPolicy<?> policy, DomainEvent event) {
+    private Optional<Notification> evaluate(
+            @NotNull final NotificationPolicy<?> policy,
+            @NotNull final DomainEvent event) {
         try {
             return policy.evaluate(event);
         } catch (RuntimeException e) {

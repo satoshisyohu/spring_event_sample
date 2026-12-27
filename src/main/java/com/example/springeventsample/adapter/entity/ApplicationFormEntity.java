@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.NotNull;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -53,7 +54,10 @@ public class ApplicationFormEntity {
     /**
      * 申込み受付時のレコードを生成する
      */
-    public static ApplicationFormEntity apply(ApplicationStatus status, String operator, LocalDateTime now) {
+    public static ApplicationFormEntity apply(
+            @NotNull final ApplicationStatus status,
+            @NotNull final String operator,
+            @NotNull final LocalDateTime now) {
         var entity = new ApplicationFormEntity();
         entity.status = status;
         entity.appliedAt = now;

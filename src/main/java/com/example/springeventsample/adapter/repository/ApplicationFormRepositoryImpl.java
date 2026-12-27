@@ -4,6 +4,7 @@ import com.example.springeventsample.adapter.entity.ApplicationFormEntity;
 import com.example.springeventsample.domain.applicationform.ApplicationForm;
 import com.example.springeventsample.domain.applicationform.ApplicationFormRepository;
 import com.example.springeventsample.domain.applicationform.ApplicationStatus;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -19,11 +20,14 @@ public class ApplicationFormRepositoryImpl implements ApplicationFormRepository 
     private final ApplicationFormJpaRepository jpaRepository;
 
     @Override
-    public ApplicationForm register(ApplicationStatus status, String operator, LocalDateTime now) {
+    public ApplicationForm register(
+            @NotNull final ApplicationStatus status,
+            @NotNull final String operator,
+            @NotNull final LocalDateTime now) {
         return toDomain(jpaRepository.save(ApplicationFormEntity.apply(status, operator, now)));
     }
 
-    private static ApplicationForm toDomain(ApplicationFormEntity entity) {
+    private static ApplicationForm toDomain(@NotNull final ApplicationFormEntity entity) {
         return new ApplicationForm(
                 entity.getId(), entity.getStatus(), entity.getAppliedAt(), entity.getUpdatedAt());
     }

@@ -7,6 +7,7 @@ import com.example.springeventsample.domain.notification.Notification;
 import com.example.springeventsample.domain.notification.NotificationSender;
 import com.google.protobuf.Timestamp;
 import io.grpc.ManagedChannel;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -41,7 +42,7 @@ public class GrpcNotificationSender implements NotificationSender, AutoCloseable
      * 上限の件数ごとに分けて送る。一部の呼び出しが失敗しても残りは送り、最初の失敗を送出する
      */
     @Override
-    public void send(List<Notification> notifications) {
+    public void send(@NotNull final List<Notification> notifications) {
         RuntimeException failure = null;
         for (int from = 0; from < notifications.size(); from += MAX_BATCH_SIZE) {
             var batch = notifications.subList(from, Math.min(from + MAX_BATCH_SIZE, notifications.size()));
@@ -60,7 +61,7 @@ public class GrpcNotificationSender implements NotificationSender, AutoCloseable
         }
     }
 
-    private void sendBatch(List<Notification> batch) {
+    private void sendBatch(@NotNull final List<Notification> batch) {
         var request = BatchSendNotificationsRequest.newBuilder();
         batch.forEach(notification -> request.addRequests(toRequest(notification)));
 
@@ -72,7 +73,7 @@ public class GrpcNotificationSender implements NotificationSender, AutoCloseable
                 notification.notificationId(), notification.targetId()));
     }
 
-    private static SendNotificationRequest toRequest(Notification notification) {
+    private static SendNotificationRequest toRequest(@NotNull final Notification notification) {
         return SendNotificationRequest.newBuilder()
                 .setNotificationId(notification.notificationId().name())
                 .setTargetId(notification.targetId())
@@ -82,7 +83,7 @@ public class GrpcNotificationSender implements NotificationSender, AutoCloseable
     }
 
     // occurredAt は LocalDateTime.now() で作るため、システムのタイムゾーンで変換する
-    private static Timestamp toTimestamp(LocalDateTime dateTime) {
+    private static Timestamp toTimestamp(@NotNull final LocalDateTime dateTime) {
         var instant = dateTime.atZone(ZoneId.systemDefault()).toInstant();
         return Timestamp.newBuilder()
                 .setSeconds(instant.getEpochSecond())

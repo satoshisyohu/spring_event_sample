@@ -1,5 +1,7 @@
 package com.example.springeventsample.domain.applicationform;
 
+import jakarta.validation.constraints.NotNull;
+
 import java.time.LocalDateTime;
 
 /**
@@ -12,5 +14,5 @@ public interface ApplicationFormRepository {
      *
      * @return 登録した申込み。採番後のIDを持つ
      */
-    ApplicationForm register(ApplicationStatus status, String operator, LocalDateTime now);
+    ApplicationForm register(@NotNull ApplicationStatus status, @NotNull String operator, @NotNull LocalDateTime now);
 }

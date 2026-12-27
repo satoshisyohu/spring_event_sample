@@ -2,6 +2,7 @@ package com.example.springeventsample.adapter.notification;
 
 import com.example.springeventsample.domain.notification.Notification;
 import com.example.springeventsample.domain.notification.NotificationSender;
+import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -17,7 +18,7 @@ import java.util.List;
 public class LoggingNotificationSender implements NotificationSender {
 
     @Override
-    public void send(List<Notification> notifications) {
+    public void send(@NotNull final List<Notification> notifications) {
         notifications.forEach(notification ->
                 log.info("通知送信 notificationId={}, targetId={}, variables={}, occurredAt={}",
                         notification.notificationId(), notification.targetId(),
