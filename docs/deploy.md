@@ -150,7 +150,7 @@ GitHub のリポジトリで **Settings > Secrets and variables > Actions > Vari
 | 変数 | 既定 | 説明 |
 |---|---|---|
 | `APPLICATION_API_MIN_INSTANCES` | `0` | application-api の最小インスタンス数。`0` か `1` を指定します |
-| `NOTIFICATION_GRPC_DEADLINE` | アプリケーションの既定 (`10s`) | gRPC の呼び出し期限 |
+| `NOTIFICATION_GRPC_DEADLINE` | アプリケーションの既定 (`5s`) | gRPC の呼び出し期限 |
 
 値を登録するのは、**リポジトリ**の変数です。Environment の変数は使いません。
 
@@ -382,7 +382,7 @@ H2 のデータはヒープに増え続けます。ヒープが不足すると J
   - 確実に届けるには、永続化されたキューや Transactional Outbox などが必要です。
 - **成功の応答は、送信の保証ではありません。** notification-service が受け付けた後に送信に失敗しても、application-api には伝わりません。
 - **キューは、インスタンスごとに独立しています。** インスタンス間で共有せず、他のインスタンスが引き継ぐこともありません。最大インスタンスは 1 ですが、デプロイの切り替え中などは複数になることがあります。また、2 並行で送信するため、受け付けた順に送信される保証はありません。
-- **コールドスタートの影響を受けます。** notification-service の起動に時間がかかると、受け付けの呼び出しが期限切れになることがあります。その場合は、`NOTIFICATION_GRPC_DEADLINE` を長くします。
+- **コールドスタートの影響を受けます。** notification-service の起動に時間がかかると、受け付けの呼び出しが期限切れになることがあります。その場合は、`NOTIFICATION_GRPC_DEADLINE` を、停止時の待ち時間 (6 秒) より短い範囲で長くします。範囲内で足りない場合は、notification-service の最小インスタンス数を 1 以上にします。
 - **通知の送付は仮実装です。** notification-service は、受け付けた内容をログに出力します。通知の内容 (可変文言を含む) と対象の ID は、両方のサービスのログに残る場合があります。実データを扱う前に、見直してください。
 - **監視とアラートは設定していません。** 通知の失敗は、ログで確認します。
 
@@ -406,7 +406,7 @@ gcloud run services update-traffic <サービス名> --project "$PROJECT_ID" --r
 | 認証のステップで失敗する、`iam.serviceAccounts.getAccessToken` が拒否される | 変数の値。設定直後は数分待つ。リポジトリを作り直した場合や移管した場合は、数値 ID が変わる (下を参照) |
 | `Cannot read Cloud Run service` | `setup-gcp.sh` が最後まで成功したか。`GCP_REGION` が、実行時の `--region` と同じか |
 | application-api のログに `PERMISSION_DENIED` や `UNAUTHENTICATED` が出る | notification-service に、`application-api-runtime` の `roles/run.invoker` があるか (`setup-gcp.sh` を再実行する) |
-| application-api のログに `DEADLINE_EXCEEDED` が出る | `NOTIFICATION_GRPC_DEADLINE` を長くする |
+| application-api のログに `DEADLINE_EXCEEDED` が出る | `NOTIFICATION_GRPC_DEADLINE` を 6 秒より短い範囲で長くする。足りない場合は、notification-service の最小インスタンス数を 1 以上にする |
 | application-api のログに `RESOURCE_EXHAUSTED` が出る | notification-service のキューが満杯の可能性がある。送信が遅れていないか、失敗していないかをログで確認する。拒否された通知は再送されない |
 | ログにメモリの上限超過や `OutOfMemoryError` が出る | H2 のデータが増えていないか。メモリを増やす場合は、ワークフローの `--memory` を変更する (費用が増える) |
 | `setup-gcp.sh` が API の有効化で失敗する | プロジェクト ID と、課金が有効かどうか |

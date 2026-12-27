@@ -24,6 +24,7 @@ import java.time.Instant;
 interface AnalysisApi {
 
     // ResourceAccessException は、接続の失敗とタイムアウト。
+    // 間隔は約0.5秒、約1秒と広げ、同時に再送しないようにばらつきを加える。
     // timeout は再送を始めてよい期限で、実行中の呼び出しは中断しない
     @PostExchange
     @Retryable(
@@ -34,6 +35,8 @@ interface AnalysisApi {
             },
             maxRetries = 2,
             delay = 500,
+            multiplier = 2,
+            jitter = 100,
             timeout = 30_000)
     void requestAnalysis(@NotNull final @RequestBody AnalysisRequest request);
 

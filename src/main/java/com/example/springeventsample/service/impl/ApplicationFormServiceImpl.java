@@ -11,6 +11,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 
 @Service
@@ -23,13 +24,14 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     private final CustomerQuery customerQuery;
     private final ApplicationFormDomainService applicationFormDomainService;
     private final ApplicationEventPublisher eventPublisher;
+    private final Clock clock;
 
     @Override
     @Transactional
     public ApplicationFormResponseDto apply() {
 
         var context = new EligibilityContext(customerQuery.findCustomer());
-        var applied = applicationFormDomainService.apply(context, OPERATOR, LocalDateTime.now());
+        var applied = applicationFormDomainService.apply(context, OPERATOR, LocalDateTime.now(clock));
 
         // リスナーはコミット後に動くため、トランザクションの中で Publish する
         eventPublisher.publishEvent(new ApplicationFormUpdatedEvent(applied));

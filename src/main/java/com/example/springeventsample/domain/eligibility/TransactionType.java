@@ -1,18 +1,13 @@
 package com.example.springeventsample.domain.eligibility;
 
-import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 @Getter
+@RequiredArgsConstructor
 public enum TransactionType {
 
     APPLICATION("application");
 
-
     private final String code;
-
-    TransactionType(@NotNull final String code) {
-        this.code = code;
-    }
-
 }

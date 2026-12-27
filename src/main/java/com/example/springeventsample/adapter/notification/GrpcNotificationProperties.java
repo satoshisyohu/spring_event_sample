@@ -12,13 +12,13 @@ import java.time.Duration;
  *
  * @param auth     認証方式
  * @param audience IDトークンの対象 (接続先サービスのURL)。auth=google-id-token の場合は必須
- * @param deadline 1回の呼び出しの期限。接続先のコールドスタートを待てる長さにする
+ * @param deadline 1回の呼び出しの期限。停止時に非同期の処理を待つ時間 (6秒) より短くする
  */
 @ConfigurationProperties("notification.grpc")
 public record GrpcNotificationProperties(
         @DefaultValue("none") AuthType auth,
         String audience,
-        @DefaultValue("10s") Duration deadline
+        @DefaultValue("5s") Duration deadline
 ) {
 
     public enum AuthType {

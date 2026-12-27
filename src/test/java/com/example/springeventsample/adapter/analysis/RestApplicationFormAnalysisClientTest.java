@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -44,6 +45,9 @@ class RestApplicationFormAnalysisClientTest {
 
     private final List<String> requests = new CopyOnWriteArrayList<>();
 
+    // リクエストを受け取った時刻 (System.nanoTime)
+    private final List<Long> receivedAt = new CopyOnWriteArrayList<>();
+
     private final CountDownLatch release = new CountDownLatch(1);
 
     // 返すステータス。なくなったら 202 を返す
@@ -60,6 +64,7 @@ class RestApplicationFormAnalysisClientTest {
     void setUp() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
+            receivedAt.add(System.nanoTime());
             requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI() + " "
                     + new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             if (blocked) {
@@ -101,6 +106,22 @@ class RestApplicationFormAnalysisClientTest {
 
             assertThat(requests).hasSize(3);
             assertThat(requests).containsOnly(requests.get(0));
+        });
+    }
+
+    @Test
+    void 再送の間隔は徐々に広げる() {
+        responseStatuses.addAll(List.of(503, 503));
+
+        runner().run(context -> {
+            context.getBean(ApplicationFormAnalysisClient.class).requestAnalysis(applicationForm());
+
+            assertThat(receivedAt).hasSize(3);
+            var firstInterval = Duration.ofNanos(receivedAt.get(1) - receivedAt.get(0));
+            var secondInterval = Duration.ofNanos(receivedAt.get(2) - receivedAt.get(1));
+            // ばらつきを含めても、1回目は0.4秒以上、2回目は0.8秒以上になる
+            assertThat(firstInterval).isGreaterThanOrEqualTo(Duration.ofMillis(400));
+            assertThat(secondInterval).isGreaterThanOrEqualTo(Duration.ofMillis(800));
         });
     }
 

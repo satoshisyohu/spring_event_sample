@@ -97,8 +97,10 @@ curl -X POST http://localhost:8080/applications
 エラーの場合は、`ApiExceptionHandler` が例外を次の形式に変換します。想定外の例外は 500 で返し、原因はログだけに残します。
 
 ```json
-{"errorMessage":"システムエラーが発生しました"}
+{"errorCode":"SYSTEM_ERROR","errorMessage":"システムエラーが発生しました"}
 ```
+
+呼び出し元は、文言ではなく `errorCode` で処理を分けます。Spring MVC の例外は、`NOT_FOUND` や `METHOD_NOT_ALLOWED` など、HTTP ステータスの名前を返します。
 
 起動したアプリケーションのログに、通知の内容が出力されます。
 
@@ -139,7 +141,7 @@ NOTIFICATION_SENDER=grpc SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED=fal
 | `SPRING_GRPC_CLIENT_CHANNEL_NOTIFICATION_SSL_ENABLED` | `true` | TLS を使わない場合は `false` |
 | `NOTIFICATION_GRPC_AUTH` | `none` | `none` または `google-id-token` (Cloud Run のサービス間認証) |
 | `NOTIFICATION_GRPC_AUDIENCE` | なし | `google-id-token` の場合は必須。接続先の URL |
-| `NOTIFICATION_GRPC_DEADLINE` | `10s` | 1 回の呼び出しの期限 |
+| `NOTIFICATION_GRPC_DEADLINE` | `5s` | 1 回の呼び出しの期限。停止時の待ち時間 (6 秒) より短くする |
 
 gRPC のクライアントは、Spring gRPC の `@ImportGrpcClients` で作ります (`GrpcNotificationConfig`)。接続先と TLS は、Spring Boot のチャネルの設定 (`spring.grpc.client.channel.notification`) で指定します。チャネルのその他の設定 (keep-alive など) も、同じ場所で指定できます。
 
@@ -161,7 +163,7 @@ POST {ANALYSIS_BASE_URL}/application-analyses
 {"applicationId":1,"status":"APPLIED","appliedAt":"2026-01-02T00:00:00Z"}
 ```
 
-2xx の応答を成功とみなします。503、504、接続の失敗、タイムアウトの場合は、0.5 秒の間隔で、最大 2 回 (初回を含めて 3 回まで) 再送します。初回の開始から 30 秒を超える場合は、再送しません。その他の失敗は再送しません。504 とタイムアウトは、分析サービスが受け付け済みのことがあります。分析サービスは、同じ `applicationId` の依頼が複数回届いても、1 件として扱う必要があります。
+2xx の応答を成功とみなします。503、504、接続の失敗、タイムアウトの場合は、最大 2 回 (初回を含めて 3 回まで) 再送します。再送の間隔は、約 0.5 秒、約 1 秒と広げます。複数のインスタンスが同時に再送しないように、間隔にはばらつきを加えます。初回の開始から 30 秒を超える場合は、再送しません。その他の失敗は再送しません。504 とタイムアウトは、分析サービスが受け付け済みのことがあります。分析サービスは、同じ `applicationId` の依頼が複数回届いても、1 件として扱う必要があります。
 
 分析の結果は受け取りません。API の定義は、`@HttpExchange` を付けたインターフェース (`AnalysisApi`) にあります。実装は、`@ImportHttpServices` (`AnalysisClientConfig`) で Spring が作ります。接続先とタイムアウトは、`application.yml` の `spring.http.serviceclient.analysis` で指定します。
 
@@ -255,7 +257,7 @@ go test ./...
 | `domain.customer` | 顧客 |
 | `domain.notification` | 通知ルール、通知内容、送信のインターフェース (`NotificationSender`) |
 | `domain.eligibility` | 適格判定 (`EligibilityDomainService`) と、判定のルール、基準値 |
-| `config` | 非同期処理の有効化 (`AsyncConfig`) |
+| `config` | 非同期処理の有効化 (`AsyncConfig`)、現在時刻の取得元 (`ClockConfig`) |
 | `logging` | コントローラーの開始と終了のログ、Cloud Logging 向けの JSON 形式 |
 | `adapter` | インターフェースの実装。DB、顧客情報の取得 (仮実装)、通知の送信 (ログ出力または gRPC)、分析の依頼 (REST) |
 | `stub` | 外部の分析サービスの代わりになるエンドポイント |

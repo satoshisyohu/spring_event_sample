@@ -82,7 +82,7 @@ public class GrpcNotificationSender implements NotificationSender, AutoCloseable
                 .build();
     }
 
-    // occurredAt は LocalDateTime.now() で作るため、システムのタイムゾーンで変換する
+    // occurredAt は システムのタイムゾーンの Clock で作るため、同じタイムゾーンで変換する
     private static Timestamp toTimestamp(@NotNull final LocalDateTime dateTime) {
         var instant = dateTime.atZone(ZoneId.systemDefault()).toInstant();
         return Timestamp.newBuilder()

@@ -10,6 +10,10 @@
         <module name="UnusedImports"/>
         <module name="RedundantImport"/>
         <module name="NeedBraces"/>
+        <!-- CM-04: ログは @Slf4j を使う -->
+        <module name="IllegalImport">
+            <property name="illegalClasses" value="org.slf4j.LoggerFactory"/>
+        </module>
         <module name="TypeName"/>
         <module name="MemberName"/>
         <module name="ConstantName"/>

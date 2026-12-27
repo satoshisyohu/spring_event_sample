@@ -60,7 +60,7 @@ class GrpcNotificationConfigTest {
             assertThat(channel.getSsl().getEnabled()).isTrue();
             var grpc = context.getBean(GrpcNotificationProperties.class);
             assertThat(grpc.auth()).isEqualTo(GrpcNotificationProperties.AuthType.NONE);
-            assertThat(grpc.deadline()).isEqualTo(Duration.ofSeconds(10));
+            assertThat(grpc.deadline()).isEqualTo(Duration.ofSeconds(5));
             assertThat(loadCount).hasValue(0);
         });
     }
