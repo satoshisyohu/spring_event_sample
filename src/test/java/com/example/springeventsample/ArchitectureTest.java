@@ -1,5 +1,6 @@
 package com.example.springeventsample;
 
+import com.example.springeventsample.domain.BusinessException;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -25,6 +26,9 @@ import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
@@ -61,9 +65,10 @@ class ArchitectureTest {
     }
 
     @Test
-    void A03_controllerはdomainとadapterに直接依存しない() {
+    void A03_controllerは業務の例外を除きdomainとadapterに直接依存しない() {
         check(noClasses().that().resideInAPackage(CONTROLLER)
-                .should().dependOnClassesThat().resideInAnyPackage(DOMAIN, ADAPTER));
+                .should().dependOnClassesThat(resideInAnyPackage(DOMAIN, ADAPTER)
+                        .and(not(assignableTo(BusinessException.class)))));
     }
 
     @Test

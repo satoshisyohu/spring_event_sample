@@ -8,7 +8,7 @@
 
 | 層 | 責務 | 依存してよい層 |
 |---|---|---|
-| `controller` | HTTP の受け付けと、例外からレスポンスへの変換 | `service`、`dto` |
+| `controller` | HTTP の受け付けと、例外からレスポンスへの変換 | `service`、`dto`、`domain` の業務の例外 |
 | `service` | トランザクションの開始、イベントの Publish、レスポンスへの変換 | `domain`、`dto` |
 | `domain` | 業務の判断とルール。保存先や送信先はインターフェースで表す | なし |
 | `adapter` | DB、gRPC、REST など外部との接続。`domain` と `service` のインターフェースを実装する | `domain`、`service` |
@@ -20,7 +20,7 @@
 |---|---|---|
 | A-01 | `domain` は、`controller`、`service`、`adapter`、`dto` に依存しない | ArchUnit |
 | A-02 | `service` は、`adapter` と `controller` に依存しない | ArchUnit |
-| A-03 | `controller` は、`domain` と `adapter` に直接依存しない | ArchUnit |
+| A-03 | `controller` は、`domain` と `adapter` に直接依存しない。`domain` の業務の例外 (`BusinessException` を継承したクラス) だけは、ステータスに変換するため、依存してよい | ArchUnit |
 | A-04 | `adapter` は、`controller` と `dto` に依存しない | ArchUnit |
 | A-05 | `@Transactional` は、`service` だけに付ける | ArchUnit |
 | A-06 | JPA の Entity は、`adapter` の外に渡さない | ArchUnit |

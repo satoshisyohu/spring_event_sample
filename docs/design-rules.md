@@ -11,7 +11,7 @@ API を設計するときのルールです。層の責務と依存は、[archit
 | D-05 | 例外は `ApiExceptionHandler` で `ErrorResponseDto` に変換する。5xx の原因は返さず、ログだけに残す | `ApiExceptionHandlerTest` |
 | D-06 | 外部サービスの 1 回の呼び出しは、停止時の待ち時間 (6 秒) より短いタイムアウトにする。再送の途中で停止した依頼は、失われることを許容する | レビュー |
 | D-07 | 形式の検証 (必須、桁数、範囲) は `controller` で `@Valid` を使って行う。業務のルールは `domain` で判定する | レビュー |
-| D-08 | 業務の例外は `domain` に置き、共通の親クラスを継承する。`domain` は HTTP を知らない。ステータスへの変換は `ApiExceptionHandler` で行う | ArchUnit、レビュー |
+| D-08 | 業務の例外は `domain` に置き、`BusinessException` を継承する。`domain` は HTTP を知らない。ステータスへの変換は `ApiExceptionHandler` で行う | ArchUnit、レビュー |
 
 ## エラーのレスポンス
 
