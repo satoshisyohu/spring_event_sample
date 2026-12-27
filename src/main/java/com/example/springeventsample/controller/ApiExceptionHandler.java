@@ -36,7 +36,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ApplicationFormNotFoundException.class)
     ResponseEntity<ErrorResponseDto> handleApplicationFormNotFound(@NotNull final ApplicationFormNotFoundException e) {
-        throw new UnsupportedOperationException();
+        return new ResponseEntity<>(new ErrorResponseDto(e.getErrorCode(), e.getMessage()), HttpStatus.NOT_FOUND);
     }
 
     @Override

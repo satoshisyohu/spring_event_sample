@@ -47,6 +47,8 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
     @Override
     @Transactional(readOnly = true)
     public ApplicationFormDetailResponseDto get(@NotNull final Long applicationId) {
-        throw new UnsupportedOperationException();
+        return applicationFormRepository.findById(applicationId)
+                .map(form -> new ApplicationFormDetailResponseDto(form.id(), form.status(), form.appliedAt()))
+                .orElseThrow(() -> new ApplicationFormNotFoundException(applicationId));
     }
 }

@@ -117,6 +117,20 @@ curl -X POST http://localhost:8080/applications
 
 顧客情報は常に `ACTIVE` を返す仮実装です。手元で NG を試す場合は、`CustomerQueryImpl` が返す値を `SUSPENDED` などに変更してください。
 
+### 申込みの取得
+
+申込みの登録で返った `applicationId` を指定します。
+
+```bash
+curl http://localhost:8080/applications/1
+```
+
+```json
+{"applicationId":1,"status":"APPLIED","appliedAt":"2026-12-27T10:15:30.123456"}
+```
+
+該当する申込みがない場合は 404 で、`errorCode` は `APPLICATION_FORM_NOT_FOUND` です。
+
 ### 通知サービスに gRPC で送る
 
 1 つ目のターミナルで、通知サービスを起動します。ポートは 8081 です。

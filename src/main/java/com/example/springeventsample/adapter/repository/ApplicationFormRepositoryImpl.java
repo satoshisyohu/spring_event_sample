@@ -30,7 +30,7 @@ public class ApplicationFormRepositoryImpl implements ApplicationFormRepository 
 
     @Override
     public Optional<ApplicationForm> findById(@NotNull final Long id) {
-        throw new UnsupportedOperationException();
+        return jpaRepository.findById(id).map(ApplicationFormRepositoryImpl::toDomain);
     }
 
     private static ApplicationForm toDomain(@NotNull final ApplicationFormEntity entity) {

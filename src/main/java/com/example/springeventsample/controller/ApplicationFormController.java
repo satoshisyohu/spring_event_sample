@@ -25,6 +25,6 @@ public class ApplicationFormController {
 
     @GetMapping("/{applicationId}")
     public ApplicationFormDetailResponseDto get(@PathVariable @NotNull final Long applicationId) {
-        throw new UnsupportedOperationException();
+        return applicationFormService.get(applicationId);
     }
 }
