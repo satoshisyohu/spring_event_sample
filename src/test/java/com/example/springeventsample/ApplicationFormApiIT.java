@@ -182,7 +182,9 @@ class ApplicationFormApiIT {
 
         client.post().uri("/applications").exchange()
                 .expectStatus().isEqualTo(500)
-                .expectBody().json("{\"errorMessage\":\"システムエラーが発生しました\"}", JsonCompareMode.STRICT);
+                .expectBody().json(
+                        "{\"errorCode\":\"SYSTEM_ERROR\",\"errorMessage\":\"システムエラーが発生しました\"}",
+                        JsonCompareMode.STRICT);
 
         assertThat(repository.findAll()).isEmpty();
         // 送信は非同期のため、しばらく待っても届かないことを確認する
