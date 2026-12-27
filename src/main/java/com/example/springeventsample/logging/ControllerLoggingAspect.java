@@ -1,5 +1,6 @@
 package com.example.springeventsample.logging;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
@@ -19,8 +20,9 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class ControllerLoggingAspect {
 
-    @Around("within(com.example.springeventsample..*) && @within(org.springframework.web.bind.annotation.RestController)")
-    public Object logController(ProceedingJoinPoint joinPoint) throws Throwable {
+    @Around("within(com.example.springeventsample..*) "
+            + "&& @within(org.springframework.web.bind.annotation.RestController)")
+    public Object logController(@NotNull final ProceedingJoinPoint joinPoint) throws Throwable {
         var handler = joinPoint.getSignature().getDeclaringType().getSimpleName()
                 + "." + joinPoint.getSignature().getName();
         log.info("コントローラーの処理を開始します handler={}", handler);
@@ -38,7 +40,7 @@ public class ControllerLoggingAspect {
         }
     }
 
-    private static long elapsedMillis(long startedAt) {
+    private static long elapsedMillis(final long startedAt) {
         return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
     }
 }

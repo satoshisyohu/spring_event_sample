@@ -1,7 +1,9 @@
 package com.example.springeventsample.controller;
 
 import com.example.springeventsample.dto.ErrorResponseDto;
+import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -25,13 +27,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final String UNEXPECTED_ERROR_MESSAGE = "システムエラーが発生しました";
 
     @ExceptionHandler(Exception.class)
-    ResponseEntity<Object> handleUnexpected(Exception e, WebRequest request) {
+    ResponseEntity<Object> handleUnexpected(@NotNull final Exception e, @NotNull final WebRequest request) {
         return handleExceptionInternal(e, null, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
     }
 
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
-            Exception e, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+            @NotNull final Exception e,
+            @Nullable final Object body,
+            @NotNull final HttpHeaders headers,
+            @NotNull final HttpStatusCode status,
+            @NotNull final WebRequest request) {
         if (status.is5xxServerError()) {
             log.error("リクエストの処理に失敗しました status={}", status.value(), e);
         }
@@ -40,7 +46,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @Override
     protected ResponseEntity<Object> createResponseEntity(
-            Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+            @Nullable final Object body,
+            @NotNull final HttpHeaders headers,
+            @NotNull final HttpStatusCode status,
+            @NotNull final WebRequest request) {
         // 5xx の原因は呼び出し元に返さず、ログだけに残す
         var message = !status.is5xxServerError() && body instanceof ProblemDetail problem
                 ? problem.getDetail()

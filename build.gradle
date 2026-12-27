@@ -1,5 +1,7 @@
 plugins {
 	id 'java'
+	id 'checkstyle'
+	id 'jacoco'
 	id 'org.springframework.boot' version '4.2.1'
 	id 'io.spring.dependency-management' version '1.1.7'
 	id 'com.google.protobuf' version '0.10.1'
@@ -50,6 +52,7 @@ dependencies {
 	implementation 'io.grpc:grpc-auth'
 	runtimeOnly 'io.grpc:grpc-netty-shaded'
 	testImplementation 'io.grpc:grpc-inprocess'
+	testImplementation 'com.tngtech.archunit:archunit:1.5.1'
 	implementation 'com.google.protobuf:protobuf-java'
 	implementation "com.google.auth:google-auth-library-oauth2-http:${googleAuthVersion}"
 	// @ImportGrpcClients でクライアントを作る。starter は grpc-netty を含むため使わず、grpc-netty-shaded だけにする
@@ -88,4 +91,24 @@ protobuf {
 
 tasks.named('test') {
 	useJUnitPlatform()
+}
+
+// protoc が生成したコードは、静的解析とカバレッジの対象にしない
+checkstyle {
+	toolVersion = '12.3.1'
+	maxWarnings = 0
+}
+
+tasks.named('checkstyleMain') {
+	source = fileTree('src/main/java')
+}
+
+tasks.named('jacocoTestReport') {
+	dependsOn tasks.named('test')
+	reports {
+		xml.required = true
+	}
+	classDirectories.setFrom(sourceSets.main.output.classesDirs.asFileTree.matching {
+		exclude '**/adapter/notification/v1/**'
+	})
 }

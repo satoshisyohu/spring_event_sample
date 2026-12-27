@@ -7,6 +7,7 @@ import com.google.auth.oauth2.IdTokenProvider;
 import io.grpc.CallCredentials;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.auth.MoreCallCredentials;
+import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
@@ -44,11 +45,13 @@ public class GrpcNotificationConfig {
     private static final String SENDER_BEAN_NAME = "grpcNotificationSender";
 
     @Bean(SENDER_BEAN_NAME)
-    GrpcNotificationSender grpcNotificationSender(GrpcNotificationProperties properties,
-                                                  GrpcClientProperties clientProperties,
-                                                  NotificationServiceGrpc.NotificationServiceBlockingStub stub,
-                                                  ObjectProvider<IdTokenProviderLoader> idTokenProviderLoader) {
+    GrpcNotificationSender grpcNotificationSender(
+            @NotNull final GrpcNotificationProperties properties,
+            @NotNull final GrpcClientProperties clientProperties,
+            @NotNull final NotificationServiceGrpc.NotificationServiceBlockingStub stub,
+            @NotNull final ObjectProvider<IdTokenProviderLoader> idTokenProviderLoader) {
         var channel = clientProperties.getChannel().get(CHANNEL_NAME);
+        var configuredStub = stub;
         if (properties.auth() == GrpcNotificationProperties.AuthType.GOOGLE_ID_TOKEN) {
             // TLS を使わなくても送信できてしまうため、IDトークンを暗号化せずに送らないようにする
             if (!Boolean.TRUE.equals(channel.getSsl().getEnabled())) {
@@ -56,13 +59,13 @@ public class GrpcNotificationConfig {
             }
             var loader = idTokenProviderLoader.getIfAvailable(
                     () -> GrpcNotificationConfig::applicationDefaultIdTokenProvider);
-            stub = stub.withCallCredentials(idTokenCallCredentials(loader.get(), properties.audience()));
+            configuredStub = stub.withCallCredentials(idTokenCallCredentials(loader.get(), properties.audience()));
         }
 
         log.info("通知をgRPCで送信します target={}, auth={}, deadline={}",
                 channel.getTarget(), properties.auth(), properties.deadline());
 
-        return new GrpcNotificationSender(stub, properties.deadline());
+        return new GrpcNotificationSender(configuredStub, properties.deadline());
     }
 
     /**
@@ -101,7 +104,9 @@ public class GrpcNotificationConfig {
     /**
      * IDトークンの取得、キャッシュ、期限切れ前の更新はライブラリが行う
      */
-    static CallCredentials idTokenCallCredentials(IdTokenProvider provider, String audience) {
+    static CallCredentials idTokenCallCredentials(
+            @NotNull final IdTokenProvider provider,
+            @NotNull final String audience) {
         return MoreCallCredentials.from(IdTokenCredentials.newBuilder()
                 .setIdTokenProvider(provider)
                 .setTargetAudience(audience)

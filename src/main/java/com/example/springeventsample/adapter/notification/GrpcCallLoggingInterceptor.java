@@ -9,6 +9,7 @@ import io.grpc.ForwardingClientCallListener.SimpleForwardingClientCallListener;
 import io.grpc.Metadata;
 import io.grpc.MethodDescriptor;
 import io.grpc.Status;
+import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
@@ -23,14 +24,16 @@ class GrpcCallLoggingInterceptor implements ClientInterceptor {
 
     @Override
     public <ReqT, RespT> ClientCall<ReqT, RespT> interceptCall(
-            MethodDescriptor<ReqT, RespT> method, CallOptions callOptions, Channel next) {
+            @NotNull final MethodDescriptor<ReqT, RespT> method,
+            @NotNull final CallOptions callOptions,
+            @NotNull final Channel next) {
         return new SimpleForwardingClientCall<>(next.newCall(method, callOptions)) {
             @Override
-            public void start(Listener<RespT> responseListener, Metadata headers) {
+            public void start(@NotNull final Listener<RespT> responseListener, @NotNull final Metadata headers) {
                 var startedAt = System.nanoTime();
                 super.start(new SimpleForwardingClientCallListener<>(responseListener) {
                     @Override
-                    public void onClose(Status status, Metadata trailers) {
+                    public void onClose(@NotNull final Status status, @NotNull final Metadata trailers) {
                         log.info("gRPC呼び出し method={}, status={}, elapsedMillis={}",
                                 method.getFullMethodName(), status.getCode(),
                                 Duration.ofNanos(System.nanoTime() - startedAt).toMillis());

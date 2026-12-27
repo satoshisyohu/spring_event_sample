@@ -3,6 +3,7 @@ package com.example.springeventsample.domain.applicationform;
 import com.example.springeventsample.domain.eligibility.EligibilityContext;
 import com.example.springeventsample.domain.eligibility.EligibilityDomainService;
 import com.example.springeventsample.domain.eligibility.TransactionType;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -25,7 +26,10 @@ public class ApplicationFormDomainService {
      *
      * @return 登録した申込み
      */
-    public ApplicationForm apply(EligibilityContext context, String operator, LocalDateTime now) {
+    public ApplicationForm apply(
+            @NotNull final EligibilityContext context,
+            @NotNull final String operator,
+            @NotNull final LocalDateTime now) {
         var status = eligibilityDomainService.isEligible(TransactionType.APPLICATION, context)
                 ? ApplicationStatus.APPLIED
                 : ApplicationStatus.REJECTED;

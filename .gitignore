@@ -38,4 +38,10 @@ out/
 
 
 ### Claude Code ###
-.claude/
+# 個人の設定は除外し、リポジトリで共有するスキルだけを管理する
+.claude/*
+!.claude/skills/
+!.claude/springboot-dev.json
+
+### springboot-dev ###
+.work/

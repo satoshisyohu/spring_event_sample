@@ -3,6 +3,7 @@ package com.example.springeventsample.adapter.analysis;
 import com.example.springeventsample.adapter.analysis.AnalysisApi.AnalysisRequest;
 import com.example.springeventsample.domain.applicationform.ApplicationForm;
 import com.example.springeventsample.service.ApplicationFormAnalysisClient;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -20,13 +21,13 @@ public class RestApplicationFormAnalysisClient implements ApplicationFormAnalysi
     private final AnalysisApi analysisApi;
 
     @Override
-    public void requestAnalysis(ApplicationForm applicationForm) {
+    public void requestAnalysis(@NotNull final ApplicationForm applicationForm) {
         analysisApi.requestAnalysis(toRequest(applicationForm));
 
         log.info("分析依頼 applicationId={}", applicationForm.id());
     }
 
-    private static AnalysisRequest toRequest(ApplicationForm applicationForm) {
+    private static AnalysisRequest toRequest(@NotNull final ApplicationForm applicationForm) {
         return new AnalysisRequest(
                 applicationForm.id(),
                 applicationForm.status().name(),

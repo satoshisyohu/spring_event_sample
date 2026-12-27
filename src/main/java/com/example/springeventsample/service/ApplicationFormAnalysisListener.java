@@ -1,6 +1,7 @@
 package com.example.springeventsample.service;
 
 import com.example.springeventsample.domain.applicationform.ApplicationFormUpdatedEvent;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -22,7 +23,7 @@ public class ApplicationFormAnalysisListener {
      */
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void handle(ApplicationFormUpdatedEvent event) {
+    public void handle(@NotNull final ApplicationFormUpdatedEvent event) {
         var applicationForm = event.applicationForm();
         try {
             analysisClient.requestAnalysis(applicationForm);

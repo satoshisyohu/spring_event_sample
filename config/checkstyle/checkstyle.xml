@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN" "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<module name="Checker">
+    <module name="FileTabCharacter"/>
+    <module name="LineLength">
+        <property name="max" value="120"/>
+    </module>
+    <module name="TreeWalker">
+        <module name="AvoidStarImport"/>
+        <module name="UnusedImports"/>
+        <module name="RedundantImport"/>
+        <module name="NeedBraces"/>
+        <module name="TypeName"/>
+        <module name="MemberName"/>
+        <module name="ConstantName"/>
+        <!-- C-01: インターフェースなど、本体のないメソッドは対象外になる -->
+        <module name="FinalParameters">
+            <property name="tokens" value="METHOD_DEF, CTOR_DEF"/>
+        </module>
+        <!-- C-01: プリミティブ型の引数は対象外にする -->
+        <module name="MatchXpath">
+            <property name="query" value="//*[self::METHOD_DEF or self::CTOR_DEF]/PARAMETERS/PARAMETER_DEF[not(TYPE[not(ARRAY_DECLARATOR)]/*[self::LITERAL_INT or self::LITERAL_LONG or self::LITERAL_SHORT or self::LITERAL_BYTE or self::LITERAL_CHAR or self::LITERAL_BOOLEAN or self::LITERAL_FLOAT or self::LITERAL_DOUBLE])][not(MODIFIERS/ANNOTATION/IDENT[@text='NotNull' or @text='Nullable'])]"/>
+            <message key="matchxpath.match" value="C-01: 引数に @NotNull または @Nullable を明示してください"/>
+        </module>
+    </module>
+</module>

@@ -1,5 +1,6 @@
 package com.example.springeventsample.domain.eligibility;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 
 @Getter
@@ -10,7 +11,7 @@ public enum TransactionType {
 
     private final String code;
 
-    TransactionType(String code) {
+    TransactionType(@NotNull final String code) {
         this.code = code;
     }
 
