@@ -1,0 +1,18 @@
+{
+  "rules": {
+    "design": ["docs/architecture/index.md", "docs/design-rules.md"],
+    "implement": ["docs/architecture/index.md", "docs/coding-rules.md"],
+    "unitTest": ["docs/testing-rules.md"]
+  },
+  "commands": {
+    "compile": "./gradlew compileJava compileTestJava",
+    "lint": "./gradlew checkstyleMain",
+    "architecture": "./gradlew test --tests '*ArchitectureTest'",
+    "unitTest": "./gradlew test jacocoTestReport"
+  },
+  "coverage": { "line": 80, "report": "build/reports/jacoco/test/jacocoTestReport.xml" },
+  "mergeRequest": {
+    "target": "origin/main",
+    "generated": ["notification-service/gen/**"]
+  }
+}
