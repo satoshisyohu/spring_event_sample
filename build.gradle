@@ -1,5 +1,6 @@
 plugins {
 	id 'java'
+	id 'groovy'
 	id 'checkstyle'
 	id 'jacoco'
 	id 'org.springframework.boot' version '4.2.1'
@@ -27,6 +28,25 @@ ext {
 	set('protobuf-java.version', '4.36.2')
 }
 
+// .proto はリポジトリ直下の proto/ を Go のサービスと共有する
+sourceSets {
+	main {
+		proto {
+			srcDir 'proto'
+		}
+	}
+	// 結合テスト (JUnit)
+	integrationTest {
+		compileClasspath += main.output
+		runtimeClasspath += main.output
+	}
+}
+
+configurations {
+	integrationTestImplementation.extendsFrom implementation
+	integrationTestRuntimeOnly.extendsFrom runtimeOnly
+}
+
 dependencies {
 	compileOnly 'org.projectlombok:lombok'
 	annotationProcessor 'org.projectlombok:lombok'
@@ -52,20 +72,16 @@ dependencies {
 	implementation 'io.grpc:grpc-auth'
 	runtimeOnly 'io.grpc:grpc-netty-shaded'
 	testImplementation 'io.grpc:grpc-inprocess'
+	// UT は Spock で書く。Groovy のバージョンは Spring Boot の管理に合わせる
+	testImplementation 'org.spockframework:spock-core:2.5-groovy-5.0'
+	testImplementation 'org.spockframework:spock-spring:2.5-groovy-5.0'
 	testImplementation 'com.tngtech.archunit:archunit:1.5.1'
+	integrationTestImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	integrationTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	implementation 'com.google.protobuf:protobuf-java'
 	implementation "com.google.auth:google-auth-library-oauth2-http:${googleAuthVersion}"
 	// @ImportGrpcClients でクライアントを作る。starter は grpc-netty を含むため使わず、grpc-netty-shaded だけにする
 	implementation 'org.springframework.boot:spring-boot-grpc-client'
-}
-
-// .proto はリポジトリ直下の proto/ を Go のサービスと共有する
-sourceSets {
-	main {
-		proto {
-			srcDir 'proto'
-		}
-	}
 }
 
 protobuf {
@@ -89,8 +105,20 @@ protobuf {
 	}
 }
 
-tasks.named('test') {
+tasks.withType(Test).configureEach {
 	useJUnitPlatform()
+}
+
+tasks.register('integrationTest', Test) {
+	description = '結合テストを実行する'
+	group = 'verification'
+	testClassesDirs = sourceSets.integrationTest.output.classesDirs
+	classpath = sourceSets.integrationTest.runtimeClasspath
+	shouldRunAfter tasks.named('test')
+}
+
+tasks.named('check') {
+	dependsOn tasks.named('integrationTest')
 }
 
 // protoc が生成したコードは、静的解析とカバレッジの対象にしない
@@ -104,7 +132,9 @@ tasks.named('checkstyleMain') {
 }
 
 tasks.named('jacocoTestReport') {
-	dependsOn tasks.named('test')
+	// UT と結合テストを合わせて集計する
+	dependsOn tasks.named('test'), tasks.named('integrationTest')
+	executionData.setFrom(layout.buildDirectory.files('jacoco/test.exec', 'jacoco/integrationTest.exec').filter { it.exists() })
 	reports {
 		xml.required = true
 	}

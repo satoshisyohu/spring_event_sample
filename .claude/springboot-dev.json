@@ -2,15 +2,19 @@
   "rules": {
     "design": ["docs/architecture/index.md", "docs/design-rules.md"],
     "implement": ["docs/architecture/index.md", "docs/coding-rules.md"],
-    "unitTest": ["docs/testing-rules.md"]
+    "unitTest": ["docs/unit-test-rules.md"],
+    "integrationTest": ["docs/integration-test-rules.md"]
   },
   "commands": {
-    "compile": "./gradlew compileJava compileTestJava",
+    "compile": "./gradlew compileJava compileTestJava compileTestGroovy compileIntegrationTestJava",
     "lint": "./gradlew checkstyleMain",
     "architecture": "./gradlew test --tests '*ArchitectureTest'",
-    "unitTest": "./gradlew test jacocoTestReport"
+    "unitTest": "./gradlew test",
+    "integrationTest": "./gradlew integrationTest jacocoTestReport -x test"
   },
+  "testSources": ["src/test", "src/integrationTest"],
   "testResults": "build/test-results/test",
+  "integrationTestResults": "build/test-results/integrationTest",
   "coverage": { "line": 80, "report": "build/reports/jacoco/test/jacocoTestReport.xml" },
   "mergeRequest": {
     "target": "origin/main",

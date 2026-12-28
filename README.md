@@ -214,8 +214,10 @@ SELECT * FROM application_form;
 
 ### テスト
 
+単体テスト (Groovy、Spock) と結合テスト (JUnit) を実行します。
+
 ```bash
-./gradlew test
+./gradlew test integrationTest
 ```
 
 通知サービスのテストは、次のコマンドで実行します。
@@ -239,7 +241,7 @@ go test ./...
 `ApplicationFormApiIT` は、申し込みのリクエストから外部サービスへの送信までを通して確認する結合テストです。アプリケーションを実際のポートで起動し、通知サービスと分析サービスをテスト用のサーバーに置き換えます。結合テストだけを実行する場合は、次のコマンドを使います。
 
 ```bash
-./gradlew test --tests '*IT'
+./gradlew integrationTest
 ```
 
 テストログに出る「通知に失敗しました」というエラーは、失敗時のテストで意図的に発生させたものです。「分析の依頼に失敗しました」というエラーは、テストの既定の接続先を、接続できないポートにしているためにも出ます (`src/test/resources/config/application.yml`)。
