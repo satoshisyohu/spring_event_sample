@@ -27,4 +27,9 @@ public class ApplicationFormController {
     public ApplicationFormDetailResponseDto get(@PathVariable @NotNull final Long applicationId) {
         return applicationFormService.get(applicationId);
     }
+
+    @PostMapping("/{applicationId}/cancel")
+    public ApplicationFormResponseDto cancel(@PathVariable @NotNull final Long applicationId) {
+        return applicationFormService.cancel(applicationId);
+    }
 }

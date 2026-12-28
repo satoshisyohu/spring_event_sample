@@ -19,11 +19,13 @@ public class ApplicationFormNotificationPolicy implements NotificationPolicy<App
     public Optional<Notification> toNotification(@NotNull final ApplicationFormUpdatedEvent event) {
         var applicationForm = event.applicationForm();
         var notificationId = switch (applicationForm.status()) {
-            case APPLIED -> NotificationId.APPLICATION_ACCEPTED;
-            case REJECTED -> NotificationId.APPLICATION_REJECTED;
+            case APPLIED -> Optional.of(NotificationId.APPLICATION_ACCEPTED);
+            case REJECTED -> Optional.of(NotificationId.APPLICATION_REJECTED);
+            // 取り消しは通知しない
+            case CANCELLED -> Optional.<NotificationId>empty();
         };
-        return Optional.of(new Notification(
-                notificationId,
+        return notificationId.map(id -> new Notification(
+                id,
                 String.valueOf(applicationForm.id()),
                 // 仮の可変文言
                 Map.of("appliedAt", applicationForm.appliedAt().toString()),

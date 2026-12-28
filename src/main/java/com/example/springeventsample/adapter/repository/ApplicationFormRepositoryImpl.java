@@ -2,10 +2,13 @@ package com.example.springeventsample.adapter.repository;
 
 import com.example.springeventsample.adapter.entity.ApplicationFormEntity;
 import com.example.springeventsample.domain.applicationform.ApplicationForm;
+import com.example.springeventsample.domain.applicationform.ApplicationFormNotFoundException;
 import com.example.springeventsample.domain.applicationform.ApplicationFormRepository;
+import com.example.springeventsample.domain.applicationform.ApplicationFormUpdateConflictException;
 import com.example.springeventsample.domain.applicationform.ApplicationStatus;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -31,6 +34,21 @@ public class ApplicationFormRepositoryImpl implements ApplicationFormRepository 
     @Override
     public Optional<ApplicationForm> findById(@NotNull final Long id) {
         return jpaRepository.findById(id).map(ApplicationFormRepositoryImpl::toDomain);
+    }
+
+    @Override
+    public ApplicationForm updateStatus(
+            @NotNull final Long id,
+            @NotNull final ApplicationStatus status,
+            @NotNull final String operator,
+            @NotNull final LocalDateTime now) {
+        var entity = jpaRepository.findById(id).orElseThrow(() -> new ApplicationFormNotFoundException(id));
+        entity.changeStatus(status, operator, now);
+        try {
+            return toDomain(jpaRepository.saveAndFlush(entity));
+        } catch (ObjectOptimisticLockingFailureException e) {
+            throw new ApplicationFormUpdateConflictException(id, e);
+        }
     }
 
     private static ApplicationForm toDomain(@NotNull final ApplicationFormEntity entity) {

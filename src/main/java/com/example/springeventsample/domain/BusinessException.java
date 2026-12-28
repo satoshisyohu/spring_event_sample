@@ -20,4 +20,12 @@ public abstract class BusinessException extends RuntimeException {
         super(message);
         this.errorCode = errorCode;
     }
+
+    protected BusinessException(
+            @NotNull final String errorCode,
+            @NotNull final String message,
+            @NotNull final Throwable cause) {
+        super(message, cause);
+        this.errorCode = errorCode;
+    }
 }

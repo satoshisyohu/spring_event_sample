@@ -51,4 +51,11 @@ public class ApplicationFormServiceImpl implements ApplicationFormService {
                 .map(form -> new ApplicationFormDetailResponseDto(form.id(), form.status(), form.appliedAt()))
                 .orElseThrow(() -> new ApplicationFormNotFoundException(applicationId));
     }
+
+    @Override
+    @Transactional
+    public ApplicationFormResponseDto cancel(@NotNull final Long applicationId) {
+        var cancelled = applicationFormDomainService.cancel(applicationId, OPERATOR, LocalDateTime.now(clock));
+        return new ApplicationFormResponseDto(cancelled.id(), cancelled.status());
+    }
 }

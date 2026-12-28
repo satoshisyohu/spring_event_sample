@@ -1,6 +1,8 @@
 package com.example.springeventsample.controller;
 
+import com.example.springeventsample.domain.applicationform.ApplicationFormNotCancellableException;
 import com.example.springeventsample.domain.applicationform.ApplicationFormNotFoundException;
+import com.example.springeventsample.domain.applicationform.ApplicationFormUpdateConflictException;
 import com.example.springeventsample.dto.ErrorResponseDto;
 import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +39,18 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ApplicationFormNotFoundException.class)
     ResponseEntity<ErrorResponseDto> handleApplicationFormNotFound(@NotNull final ApplicationFormNotFoundException e) {
         return new ResponseEntity<>(new ErrorResponseDto(e.getErrorCode(), e.getMessage()), HttpStatus.NOT_FOUND);
+    }
+
+    @ExceptionHandler(ApplicationFormNotCancellableException.class)
+    ResponseEntity<ErrorResponseDto> handleApplicationFormNotCancellable(
+            @NotNull final ApplicationFormNotCancellableException e) {
+        return new ResponseEntity<>(new ErrorResponseDto(e.getErrorCode(), e.getMessage()), HttpStatus.CONFLICT);
+    }
+
+    @ExceptionHandler(ApplicationFormUpdateConflictException.class)
+    ResponseEntity<ErrorResponseDto> handleApplicationFormUpdateConflict(
+            @NotNull final ApplicationFormUpdateConflictException e) {
+        return new ResponseEntity<>(new ErrorResponseDto(e.getErrorCode(), e.getMessage()), HttpStatus.CONFLICT);
     }
 
     @Override

@@ -70,4 +70,27 @@ class ApplicationFormServiceImplSpec extends Specification {
         e.errorCode == "APPLICATION_FORM_NOT_FOUND"
         e.applicationId == 42L
     }
+
+    def "取り消しは、操作者systemとClockの現在時刻をドメインサービスに渡し、IDとステータスを返す"() {
+        given: "申込み日時はレスポンスに含めないため、現在時刻と異なる値にする"
+        def cancelled = new ApplicationForm(42L, ApplicationStatus.CANCELLED, NOW.minusDays(1), NOW)
+
+        when:
+        def response = service.cancel(42L)
+
+        then:
+        1 * domainService.cancel(42L, "system", NOW) >> cancelled
+        response == new ApplicationFormResponseDto(42L, ApplicationStatus.CANCELLED)
+    }
+
+    def "取り消しでは、イベントをPublishしない"() {
+        given:
+        domainService.cancel(42L, _, _) >> new ApplicationForm(42L, ApplicationStatus.CANCELLED, NOW.minusDays(1), NOW)
+
+        when:
+        service.cancel(42L)
+
+        then:
+        0 * eventPublisher._
+    }
 }

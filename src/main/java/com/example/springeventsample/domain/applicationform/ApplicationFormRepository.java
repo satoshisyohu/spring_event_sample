@@ -23,4 +23,14 @@ public interface ApplicationFormRepository {
      * @return 申込み。ない場合は空
      */
     Optional<ApplicationForm> findById(@NotNull Long id);
+
+    /**
+     * 申込みのステータスを更新する
+     *
+     * @return 更新後の申込み
+     * @throws ApplicationFormNotFoundException 指定したIDの申込みがない場合
+     * @throws ApplicationFormUpdateConflictException 同時に更新された場合
+     */
+    ApplicationForm updateStatus(
+            @NotNull Long id, @NotNull ApplicationStatus status, @NotNull String operator, @NotNull LocalDateTime now);
 }

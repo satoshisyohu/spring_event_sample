@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -51,6 +52,10 @@ public class ApplicationFormEntity {
     @Column(nullable = false)
     private String updatedBy;
 
+    // 楽観ロックのバージョン
+    @Version
+    private Long version;
+
     /**
      * 申込み受付時のレコードを生成する
      */
@@ -66,5 +71,17 @@ public class ApplicationFormEntity {
         entity.updatedAt = now;
         entity.updatedBy = operator;
         return entity;
+    }
+
+    /**
+     * ステータスと、更新日時・更新者を変える
+     */
+    public void changeStatus(
+            @NotNull final ApplicationStatus status,
+            @NotNull final String operator,
+            @NotNull final LocalDateTime now) {
+        this.status = status;
+        this.updatedAt = now;
+        this.updatedBy = operator;
     }
 }

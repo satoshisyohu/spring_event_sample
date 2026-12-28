@@ -13,6 +13,7 @@ import spock.lang.Specification
 import java.time.LocalDateTime
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
@@ -45,6 +46,15 @@ class ApplicationFormControllerWebMvcSpec extends Specification {
     def "申込みIDが数値でなければ、400を返す"() {
         expect:
         mockMvc.perform(get("/applications/abc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath('$.length()').value(2))
+                .andExpect(jsonPath('$.errorCode').value("BAD_REQUEST"))
+                .andExpect(jsonPath('$.errorMessage').isNotEmpty())
+    }
+
+    def "取り消しで申込みIDが数値でなければ、400を返す"() {
+        expect:
+        mockMvc.perform(post("/applications/abc/cancel"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath('$.length()').value(2))
                 .andExpect(jsonPath('$.errorCode').value("BAD_REQUEST"))

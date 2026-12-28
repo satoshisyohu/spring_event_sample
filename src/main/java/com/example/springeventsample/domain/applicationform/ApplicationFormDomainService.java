@@ -36,4 +36,24 @@ public class ApplicationFormDomainService {
 
         return applicationFormRepository.register(status, operator, now);
     }
+
+    /**
+     * 受け付け済みの申込みを取り消す
+     *
+     * @return 取り消し後の申込み
+     * @throws ApplicationFormNotFoundException 指定したIDの申込みがない場合
+     * @throws ApplicationFormNotCancellableException ステータスが APPLIED 以外の場合
+     */
+    public ApplicationForm cancel(
+            @NotNull final Long applicationId,
+            @NotNull final String operator,
+            @NotNull final LocalDateTime now) {
+        var applicationForm = applicationFormRepository.findById(applicationId)
+                .orElseThrow(() -> new ApplicationFormNotFoundException(applicationId));
+        if (applicationForm.status() != ApplicationStatus.APPLIED) {
+            throw new ApplicationFormNotCancellableException(applicationId, applicationForm.status());
+        }
+
+        return applicationFormRepository.updateStatus(applicationId, ApplicationStatus.CANCELLED, operator, now);
+    }
 }
